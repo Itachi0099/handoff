@@ -10,6 +10,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import agent_cli
 import handoff
+import webui
 
 
 class HandoffSafetyTests(unittest.TestCase):
@@ -74,6 +75,19 @@ class HandoffSafetyTests(unittest.TestCase):
             self.assertNotIn(source["OPENROUTER_API_KEY"], log.read_text())
             self.assertNotIn(source["OPENAI_API_KEY"], log.read_text())
             self.assertEqual(stat.S_IMODE(log.stat().st_mode), 0o600)
+            recorded = [json.loads(line) for line in log.read_text().splitlines()]
+            self.assertTrue(all(isinstance(event.get("_handoff_at"), float) for event in recorded))
+
+    def test_activity_keeps_recorded_time_and_legacy_events(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "events.jsonl"
+            path.write_text("\n".join((
+                json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": "new"}, "_handoff_at": 1234.5}),
+                json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": "old"}}),
+            )))
+            rows = webui.events_from_file("plan", path)
+            self.assertEqual(rows[0]["at"], 1234.5)
+            self.assertIsNone(rows[1]["at"])
 
 
 if __name__ == "__main__":

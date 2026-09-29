@@ -12,13 +12,13 @@
     button { cursor:pointer; }
     button:disabled { cursor:not-allowed; opacity:.55; }
     :focus-visible { outline:3px solid var(--blue); outline-offset:2px; }
-    .shell { display:grid; grid-template-columns:260px minmax(0,1fr); min-height:100vh; }
-    aside { background:var(--side); border-right:1px solid var(--line); padding:24px 18px; position:sticky; top:0; height:100vh; overflow:auto; }
+    .shell { display:grid; grid-template-columns:208px minmax(0,1fr); min-height:100vh; }
+    aside { background:var(--side); border-right:1px solid var(--line); padding:22px 12px; position:sticky; top:0; height:100vh; overflow:auto; }
     main { padding:28px clamp(18px,4vw,64px) 70px; min-width:0; }
-    .brand { display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin-bottom:20px; }
-    .brand strong { font:700 27px/1.1 Georgia,serif; letter-spacing:-.04em; }
+    .brand { display:flex; align-items:baseline; justify-content:space-between; gap:6px; margin-bottom:17px; }
+    .brand strong { font:700 23px/1.1 Georgia,serif; letter-spacing:-.04em; }
     .brand span,.muted { color:var(--muted); }
-    .brand span { font-size:12px; }
+    .brand span { font-size:10px; }
     .primary,.secondary,.text-button { min-height:44px; border-radius:7px; padding:9px 14px; font-weight:650; }
     .primary { background:var(--green); border:1px solid var(--green); color:white; }
     .primary:hover { background:#0c4f3b; }
@@ -49,23 +49,25 @@
     .model-option strong { font-size:13px; }
     .model-option small { color:var(--muted); font-size:11px; }
     .model-empty { padding:11px 12px; color:var(--muted); font-size:12px; }
-    .search { margin-bottom:8px; }
-    .workspace-heading { margin:21px 0 7px; color:#344a3d; font-size:12px; font-weight:700; overflow-wrap:anywhere; cursor:default; }
-    .run { display:block; width:100%; border:1px solid transparent; border-radius:8px; text-align:left; background:transparent; padding:11px; color:inherit; margin-bottom:4px; }
+    .search { height:36px; min-height:36px; padding:6px 10px; margin-bottom:7px; font-size:12px; }
+    .workspace-heading { margin:15px 0 5px; color:#344a3d; font-size:11px; font-weight:700; overflow-wrap:anywhere; cursor:default; }
+    .run { display:block; width:100%; border:0; border-left:2px solid transparent; border-radius:3px; text-align:left; background:transparent; padding:8px 9px; color:inherit; margin-bottom:2px; }
     .run:hover { background:#f4f7f1; }
-    .run.active { background:var(--paper); border-color:#a1b8a7; }
-    .run-title { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-weight:650; line-height:1.35; margin:6px 0; overflow-wrap:anywhere; }
-    .run-meta,.sub { color:var(--muted); font-size:12px; overflow-wrap:anywhere; }
+    .run.active { background:#d9e8da; border-left-color:var(--green); }
+    .run-title { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-weight:650; line-height:1.32; margin:4px 0; overflow-wrap:anywhere; font-size:12px; }
+    .run-meta { color:var(--muted); font-size:10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .sub { color:var(--muted); font-size:12px; overflow-wrap:anywhere; }
     .topline,.section-head,.card-head { display:flex; justify-content:space-between; align-items:center; gap:12px; }
     .eyebrow { font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:#405b4b; }
     .pill { display:inline-block; flex:none; border-radius:4px; padding:3px 7px; background:#e2e8df; color:#385143; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.03em; }
     .pill.completed { background:#dceee4; color:#0e6044; }
     .pill.failed,.pill.completed_with_errors { background:#f5dfda; color:#94372f; }
     .pill.planning,.pill.delegated,.pill.workers_running,.pill.resuming,.pill.running,.pill.launching { background:#dfeaf1; color:#1e5279; }
-    .hero { border-bottom:1px solid var(--line); padding-bottom:20px; margin-bottom:22px; }
+    .run .pill { font-size:9px; padding:2px 5px; }
+    .hero { border-bottom:1px solid var(--line); padding-bottom:8px; margin-bottom:17px; }
     h1 { margin:8px 0 10px; font:700 clamp(24px,2.6vw,36px)/1.15 Georgia,serif; letter-spacing:-.03em; overflow-wrap:anywhere; }
-    .task-heading { margin:8px 0 8px; font:600 clamp(22px,2.3vw,28px)/1.25 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; letter-spacing:-.02em; max-width:68ch; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
-    .task-disclosure { margin-top:8px; }
+    .task-heading { margin:6px 0; font:650 clamp(20px,2vw,22px)/1.28 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; letter-spacing:-.015em; max-width:72ch; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
+    .task-disclosure { margin-top:6px; }
     .task-disclosure-btn { font-size:13px; color:var(--green); cursor:pointer; font-weight:600; user-select:none; }
     .task-disclosure-btn:hover { text-decoration:underline; }
     .task-full-body { margin-top:8px; padding:12px 14px; background:var(--paper); border:1px solid var(--line); border-radius:7px; font-size:14px; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; max-width:72ch; }
@@ -81,23 +83,28 @@
     .splitter:focus-visible { outline-offset:-2px; }
     .panel { background:var(--paper); border:1px solid var(--line); border-radius:9px; padding:18px; min-width:0; }
     .section-head { margin-bottom:14px; }
-    .sequence { position:relative; display:grid; gap:8px; }
-    .agent-card { position:relative; background:#fff; border:1px solid #bac8ba; border-radius:8px; padding:11px 14px; min-width:0; cursor:pointer; }
-    .agent-card.lead { border-left:4px solid var(--green); }
-    .agent-card.review { border-left:4px solid #4a6e83; }
-    .agent-card.worker { border-left:4px solid #7f967e; }
+    .sequence { position:relative; display:grid; gap:0; padding-left:22px; }
+    .sequence:before { content:""; position:absolute; top:17px; bottom:17px; left:8px; width:2px; background:#9cb5a4; }
+    .agent-card { position:relative; background:#fff; border:0; border-radius:6px; padding:10px 12px; min-width:0; cursor:pointer; }
+    .agent-card:before { content:""; position:absolute; left:-20px; top:17px; width:10px; height:10px; border:2px solid #6b9780; border-radius:50%; background:var(--paper); z-index:1; }
+    .agent-card.lead,.agent-card.review { background:#eff4ed; min-height:100px; }
+    .agent-card.worker { background:#fafbf8; }
+    .agent-card.worker:before { left:-14px; top:23px; width:14px; height:2px; border:0; border-radius:0; background:#9cb5a4; }
     .agent-card.active { outline:2px solid var(--blue); outline-offset:1px; }
-    .agent-card .role { color:var(--muted); font-size:12px; font-weight:650; margin-bottom:4px; }
+    .agent-card .role { color:var(--muted); font-size:10px; font-weight:750; text-transform:uppercase; letter-spacing:.07em; margin-bottom:4px; }
     .agent-model { display:flex; align-items:center; gap:7px; flex-wrap:wrap; margin-top:6px; }
-    .agent-chip { display:inline-flex; align-items:center; gap:5px; padding:2px 6px 2px 3px; border:1px solid var(--line); border-radius:5px; background:#f4f7f1; font-size:12px; font-weight:650; }
+    .agent-chip { display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:650; }
     .agent-chip img { width:20px; height:20px; object-fit:contain; }
-    .model-id { color:#384c42; font-size:13px; overflow-wrap:anywhere; }
-    .agent-card .detail { color:var(--muted); margin-top:6px; font-size:12px; overflow-wrap:anywhere; }
+    .model-id { color:#384c42; font-size:12px; overflow-wrap:anywhere; }
+    .agent-card .detail { color:var(--muted); margin-top:5px; font-size:12px; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+    .agent-card .meta { color:var(--muted); margin-top:5px; font-size:11px; }
     .card-action { display:flex; justify-content:flex-end; margin-top:6px; }
     .activity-link { background:transparent; border:0; color:var(--muted); font-size:12px; font-weight:600; padding:2px 4px; cursor:pointer; }
     .activity-link:hover { color:var(--green); text-decoration:underline; }
     .branch { margin:0; padding:0; display:grid; gap:8px; }
-    .connector { height:8px; border-left:2px dotted #86a691; margin-left:20px; }
+    .connector { height:12px; }
+    .branch { margin:0; padding:0; display:grid; gap:6px; }
+    .viewing { color:var(--blue); font-size:11px; font-weight:700; white-space:nowrap; }
     .stage-status { display:inline-flex; align-items:center; gap:4px; font-size:12px; font-weight:600; }
     .stage-status.completed { color:var(--green); }
     .stage-status.failed,.stage-status.completed_with_errors,.stage-status.error { color:#fff; background:var(--red); padding:2px 7px; border-radius:4px; font-weight:700; }
@@ -121,19 +128,26 @@
     .raw-disclosure summary:hover { color:var(--ink); }
     .raw-actions { display:flex; justify-content:flex-end; margin:8px 0; }
     .raw-pre { margin:0; padding:10px; background:#edf0ea; border-radius:6px; font:11px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace; white-space:pre-wrap; overflow-wrap:anywhere; max-height:220px; overflow:auto; }
-    .feed { background:#edf0ea; border:1px solid var(--line); border-radius:7px; max-height:60vh; overflow:auto; }
-    .entry { background:var(--paper); padding:10px 12px; border-bottom:1px solid var(--line); }
+    .feed { background:var(--paper); border:0; border-radius:0; max-height:65vh; overflow:auto; }
+    .entry { background:var(--paper); padding:7px 2px 8px; border-bottom:1px solid #e6eae3; }
     .entry:last-child { border-bottom:0; }
     .entry strong { font-size:12px; color:#2b513d; }
     .entry small { display:block; color:var(--muted); font-size:11px; }
     .entry pre { margin:3px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace; }
     .entry.error pre,.error { color:var(--red); }
-    .readable-head { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:3px; }
+    .readable-head { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:2px; }
     .readable-title { font-size:13px; color:#213b2c; font-weight:650; }
     .state-tag { font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; padding:1px 5px; border-radius:3px; background:#e2e8df; color:#385143; }
-    .readable-text { font-size:12px; color:var(--muted); white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.4; }
+    .readable-text { font-size:12px; color:var(--muted); white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.35; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+    .entry-time { color:var(--muted); font-size:10px; margin-bottom:1px; }
     .activity-controls { display:flex; align-items:center; gap:10px; }
-    .raw-toggle-btn { min-height:28px; padding:3px 10px; font-size:12px; }
+    .raw-toggle-btn { min-height:30px; padding:3px 10px; font-size:12px; border:1px solid var(--line); background:transparent; color:var(--muted); }
+    .raw-toggle-btn.selected { background:#e5eee7; color:var(--ink); }
+    .mode-control { display:inline-flex; }
+    .mode-control .raw-toggle-btn + .raw-toggle-btn { border-left:0; }
+    .mode-control .raw-toggle-btn:first-child { border-radius:5px 0 0 5px; }
+    .mode-control .raw-toggle-btn:last-child { border-radius:0 5px 5px 0; }
+    .activity-title { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
     .empty { color:var(--muted); padding:18px; font-size:13px; }
     .result { white-space:pre-wrap; overflow-wrap:anywhere; }
     .result-preview { margin-top:14px; }
@@ -152,10 +166,17 @@
     .advanced-summary:hover { color:var(--ink); }
     .advanced-fields { margin-top:12px; }
     label { display:block; font-size:13px; font-weight:650; margin-bottom:5px; }
-    textarea.field { min-height:125px; resize:vertical; }
+    textarea.field { min-height:88px; height:88px; resize:none; }
     .help { color:var(--muted); font-size:12px; margin-top:5px; }
     .installed { color:var(--muted); font-size:12px; margin-top:9px; }
-    .form-actions { display:flex; justify-content:flex-end; align-items:center; gap:12px; flex-wrap:wrap; position:sticky; bottom:0; z-index:2; padding:12px 0; background:var(--bg); }
+    .form-actions { display:flex; justify-content:flex-end; align-items:center; gap:12px; flex-wrap:wrap; margin-top:2px; }
+    .summary-metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-bottom:18px; }
+    .summary-metric strong { display:block; font-size:19px; line-height:1.2; }
+    .summary-metric span { color:var(--muted); font-size:11px; }
+    .summary-group { margin-top:13px; }
+    .summary-group h3 { margin-bottom:5px; }
+    .summary-group ul { margin:0; padding-left:18px; }
+    .summary-group li { overflow-wrap:anywhere; }
     .notice { padding:11px 13px; border:1px solid #c98779; color:#832f28; background:#fff0ec; border-radius:7px; }
     .live { display:inline-flex; align-items:center; gap:6px; color:var(--muted); font-size:12px; }
     .live:before { content:""; width:7px; height:7px; border-radius:50%; background:#8b9189; }
@@ -167,7 +188,7 @@
       main { padding:22px 16px 60px; }
       .control-row { grid-template-columns:1fr; }
       .worker-section-head { flex-direction:column; align-items:flex-start; gap:8px; }
-      .connector { margin-left:12px; }
+      .summary-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
     }
   </style>
 </head>
@@ -175,7 +196,7 @@
   <div class="shell">
     <aside>
       <div class="brand"><strong>Handoff</strong><span>Local orchestration</span></div>
-      <button id="new" class="primary new-button" type="button">New chat</button>
+      <button id="new" class="primary new-button" type="button">New handoff</button>
       <input id="search" class="search" type="search" placeholder="Find a task or workspace" aria-label="Find a task or workspace">
       <div id="runs" aria-live="polite"></div>
     </aside>
@@ -269,7 +290,7 @@
         heading.title=workspace;
         runsEl.append(heading);
         for(const run of items){
-          const button=el('button','run'+(view==='run'&&selected===run.id?' active':''));button.type='button';button.onclick=()=>choose(run.id);
+      const button=el('button','run'+(view==='run'&&selected===run.id?' active':''));button.type='button';button.onclick=()=>choose(run.id);if(view==='run'&&selected===run.id)button.setAttribute('aria-current','page');
           const top=el('div','topline');top.append(badge(run.status));
           const titleSpan=el('span','run-title',run.task);titleSpan.title=run.task;
           button.append(top,titleSpan,el('div','run-meta',date(run.started_at)+' · '+(names[run.leader]||run.leader)+' / '+run.worker_count+' worker'+(run.worker_count===1?'':'s')));
@@ -283,10 +304,7 @@
     function agentSelect(id){const wrap=el('div','agent-select'),node=select(id),icon=el('img','agent-select-icon'),account=el('div','agent-account');icon.alt='';account.setAttribute('aria-live','polite');wrap.append(icon,node,account);
       const update=()=>{icon.hidden=!icons[node.value];if(!icon.hidden)icon.src=icons[node.value];const info=options?.agents?.[node.value],identity=info?.account||{};account.replaceChildren();
         if(!info?.installed){account.textContent='CLI not installed';return;}
-        if(identity.email){account.append(el('strong','','Signed in: '),document.createTextNode(identity.email));}
-        else if(identity.method){account.textContent='Authenticated with '+identity.method+' · Email unavailable';}
-        else account.textContent='Signed-in email unavailable from this CLI';
-        if(identity.organization)account.append(document.createTextNode(' · '+identity.organization));};node.addEventListener('change',update);return {wrap,node,update};}
+        account.textContent='Signed in';account.title=[identity.email,identity.method,identity.organization].filter(Boolean).join(' · ')||'Authentication available';};node.addEventListener('change',update);return {wrap,node,update};}
     function modelPicker(id){const wrap=el('div','model-control'),input=el('input','field'),toggle=el('button','model-toggle'),list=el('div','model-options');
       input.id=id;input.required=true;input.autocomplete='off';input.spellcheck=false;input.setAttribute('role','combobox');input.setAttribute('aria-autocomplete','list');input.setAttribute('aria-controls',id+'-options');input.setAttribute('aria-expanded','false');
       toggle.type='button';toggle.setAttribute('aria-label','Show models');list.id=id+'-options';list.setAttribute('role','listbox');list.hidden=true;wrap.append(input,toggle,list);
@@ -306,22 +324,22 @@
       return {wrap,input,setModels:items=>{models=items;active=-1;if(!list.hidden)render();},close};}
     async function newChat(){
       view='new';selected=null;latest=null;connected=false;if(live)live.close();live=null;renderRuns();
-      mainEl.replaceChildren();const hero=el('section','hero');hero.append(el('div','eyebrow','New chat'),el('h1','','Set up a handoff'),el('p','muted','The lead agent plans and reviews. Worker agents run assignments in parallel.'));mainEl.append(hero);
+      mainEl.replaceChildren();const hero=el('section','hero');hero.append(el('div','eyebrow','New handoff'),el('h1','','Set up a handoff'),el('p','muted','The lead agent plans and reviews. Worker agents run assignments in parallel.'));mainEl.append(hero);
       const form=el('form','form');form.id='new-form';mainEl.append(form);
-      const task=el('textarea','field');task.id='task';task.required=true;task.maxLength=20000;task.placeholder='Describe the task and the result you want';field(form,'Task',task);
+      const task=el('textarea','field');task.id='task';task.required=true;task.maxLength=20000;task.placeholder='Describe what should be done and the expected result';task.addEventListener('input',()=>{task.style.height='88px';task.style.height=Math.max(88,task.scrollHeight)+'px';});field(form,'Task',task);
 
       const configPanel=el('section','panel');
       const configHead=el('div','section-head');configHead.append(el('h2','','Configuration'));configPanel.append(configHead);
 
       const leadHead=el('div','control-group-head');leadHead.append(el('h3','','Lead agent'));configPanel.append(leadHead);
       const leadRow=el('div','control-row');
-      const leaderChoice=agentSelect('leader'),leader=leaderChoice.node;field(leadRow,'Agent',leaderChoice.wrap,'Plans assignments, then reviews all workers once.');
-      const leadPicker=modelPicker('leader-model'),leaderModel=leadPicker.input;field(leadRow,'Model',leadPicker.wrap,'Search the list or enter a model ID.');
-      const leaderEffort=select('leader-effort');field(leadRow,'Reasoning effort',leaderEffort);
+      const leaderChoice=agentSelect('leader'),leader=leaderChoice.node;field(leadRow,'Agent',leaderChoice.wrap);
+      const leadPicker=modelPicker('leader-model'),leaderModel=leadPicker.input;field(leadRow,'Model',leadPicker.wrap);
+      const leaderEffort=select('leader-effort');field(leadRow,'Effort',leaderEffort);
       configPanel.append(leadRow);
 
       const workerHead=el('div','worker-section-head');
-      workerHead.append(el('h3','','Worker agents'));
+      workerHead.append(el('h3','','Workers'));
       const workerCountWrap=el('div','worker-count-control');
       const workerCountLabel=el('label','','Parallel workers');workerCountLabel.htmlFor='workers';
       const workers=select('workers');fillSelect(workers,[[1,'1 worker'],[2,'2 workers'],[3,'3 workers'],[4,'4 workers']],3);
@@ -330,12 +348,12 @@
       configPanel.append(workerHead);
 
       const workerRow=el('div','control-row');
-      const followerChoice=agentSelect('follower'),follower=followerChoice.node;field(workerRow,'Agent',followerChoice.wrap,'Every parallel worker uses this agent and model.');
-      const workerPicker=modelPicker('follower-model'),followerModel=workerPicker.input;field(workerRow,'Model',workerPicker.wrap,'Search the list or enter a model ID.');
-      const followerEffort=select('follower-effort');field(workerRow,'Reasoning effort',followerEffort);
+      const followerChoice=agentSelect('follower'),follower=followerChoice.node;field(workerRow,'Agent',followerChoice.wrap);
+      const workerPicker=modelPicker('follower-model'),followerModel=workerPicker.input;field(workerRow,'Model',workerPicker.wrap);
+      const followerEffort=select('follower-effort');field(workerRow,'Effort',followerEffort);
       configPanel.append(workerRow);
 
-      const installed=el('p','installed');configPanel.append(installed);
+      const installed=el('p','installed');
 
       const advDetails=el('details','advanced-section');
       const advSummary=el('summary','advanced-summary','Advanced');
@@ -343,14 +361,14 @@
       const workspace=el('input','field');workspace.id='workspace';workspace.required=true;workspace.placeholder='/absolute/path/to/project';
       field(advFields,'Workspace directory',workspace,'Run files are saved under this directory in .handoff/runs/.');
       const suggestions=el('datalist');suggestions.id='workspace-list';advFields.append(suggestions);workspace.setAttribute('list','workspace-list');
-      advDetails.append(advSummary,advFields);
+      advFields.append(installed);advDetails.append(advSummary,advFields);
       configPanel.append(advDetails);
       form.append(configPanel);
 
       const actions=el('div','form-actions'),submit=el('button','primary','Start handoff'),cancel=el('button','text-button','Cancel'),message=el('div');submit.type='submit';cancel.type='button';cancel.onclick=()=>runs.length?choose(runs[0].id):renderWelcome();actions.append(cancel,submit);form.append(actions,message);
       try{options=await json('/api/options');}catch(error){message.replaceChildren(el('p','notice',error.message));submit.disabled=true;return;}
       const agentItems=Object.entries(options.agents).map(([id,info])=>[id,(names[id]||id)+(info.installed?'':' (not installed)'),!info.installed]);
-      installed.textContent=Object.entries(options.agents).map(([id,info])=>(names[id]||id)+': '+(info.installed?'installed':'not installed')).join(' · ');
+      installed.textContent=Object.values(options.agents).filter(info=>info.installed).length+' agents available';
       fillSelect(leader,agentItems);fillSelect(follower,agentItems);leaderChoice.update();followerChoice.update();
       for(const path of options.workspaces){const option=el('option');option.value=path;suggestions.append(option);}
       workspace.value=options.workspaces[0]||options.default_workspace||'';
@@ -412,21 +430,24 @@
           title=title.charAt(0).toUpperCase()+title.slice(1);
         }
       }else if(event.kind==='result'){
-        title=event.title||'Result';
+        title='Result';
+        if(detail.startsWith('{')){try{const value=JSON.parse(detail);detail=value.summary||value.result?.summary||detail;}catch(_error){}}
       }else if(event.kind==='error'){
         title='Error';
       }else if(event.kind==='text'){
         title='Agent response';
         if(detail.startsWith('{')){
-          try{const value=JSON.parse(detail);if(value.workers){title='Assignment plan received';detail=value.workers.length+' worker assignment'+(value.workers.length===1?'':'s');}}
+          try{const value=JSON.parse(detail);if(value.workers){title='Assignment plan received';detail=value.workers.length+' worker assignment'+(value.workers.length===1?'':'s');}else if(value.summary){detail=value.summary;}}
           catch(_error){}
         }
       }else if(event.kind==='agent'){
         title='Subagent activity';
       }
+      const at=event.at?new Date(typeof event.at==='number'?event.at*1000:event.at):null;
+      if(at&&!Number.isNaN(at.getTime()))row.append(el('div','entry-time',at.toLocaleTimeString()));
       head.append(el('strong','readable-title',title));
-      if(event.state&&event.state!=='DONE'){
-        head.append(el('span','state-tag',event.state.replace(/^item\./,'')));
+      if(event.kind==='error'||['FAILED','ERROR','RUNNING','ACTIVE','WAITING'].includes(event.state)){
+        head.append(el('span','state-tag',(event.state||event.kind).replace(/^item\./,'')));
       }
       row.append(head);
       if(detail){
@@ -440,23 +461,18 @@
       const card=el('article','agent-card '+role+(scope===stage?' active':''));
       card.tabIndex=0;
       const head=el('div','card-head'),titleWrap=el('div');
-      const rolePrefix=role==='worker'?(isLastWorker?'└─ ':'├─ '):'';
-      const roleLabel=role==='worker'?rolePrefix+'Worker '+stage.split(':')[1]:role==='review'?'Lead agent · review':'Lead agent · research and plan';
-      titleWrap.append(el('div','role',roleLabel),el('h3','',title));
+      const roleLabel=role==='worker'?'Worker '+stage.split(':')[1]:role==='review'?'Review':'Plan';
+      if(role==='worker')titleWrap.append(el('div','role',roleLabel));
+      titleWrap.append(el('h3','',title));
       head.append(titleWrap,stageStatus(status));
       const modelLine=el('div','agent-model');
       modelLine.append(agentChip(agent),el('span','model-id',[model||'Model pending',effort&&effort!=='default'?effort+' effort':null].filter(Boolean).join(' · ')));
       card.append(head,modelLine);
       if(detail)card.append(el('p','detail',detail));
-      if(meta)card.append(el('p','detail',meta));
-      const actionWrap=el('div','card-action');
-      const action=el('button','activity-link',scope===stage?'● Viewing activity':'View activity →');
-      action.type='button';
-      action.setAttribute('aria-label','View activity for '+title);
+      if(meta)card.append(el('p','meta',meta));
+      if(scope===stage)card.append(el('span','viewing','● Viewing'));
       const selectStage=()=>{scope=stage;render(latest);document.getElementById('activity')?.scrollIntoView({behavior:'smooth',block:'start'});};
-      action.onclick=(e)=>{e.stopPropagation();selectStage();};
-      actionWrap.append(action);
-      card.append(actionWrap);
+      card.setAttribute('role','button');card.setAttribute('aria-label','Show activity for '+title);card.setAttribute('aria-pressed',String(scope===stage));
       card.onclick=selectStage;
       card.onkeydown=(e)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectStage();}};
       return card;
@@ -468,21 +484,22 @@
       const wsName=el('div','eyebrow',short(state.workspace));wsName.title=state.workspace;
       top.append(wsName,badge(state.status));
       const heading=el('h1','task-heading',state.task);
-      const sub=el('p','sub',data.id+' · '+date(state.started_at)+(state.worker_count?' · '+state.worker_count+' worker'+(state.worker_count===1?'':'s'):'')+' · '+short(state.workspace));sub.title=state.workspace;
+      const sub=el('p','sub',date(state.started_at)+(state.worker_count?' · '+state.worker_count+' worker'+(state.worker_count===1?'':'s'):'')+' · '+(names[leader]||leader));
       const fullTask=el('details','task-disclosure');
-      fullTask.append(el('summary','task-disclosure-btn','Full task'),el('div','task-full-body',state.task));
-      hero.append(top,heading,sub,fullTask);mainEl.append(hero);
+      fullTask.append(el('summary','task-disclosure-btn','Show full task'),el('div','task-full-body',state.task));
+      const runDetails=el('details','task-disclosure');runDetails.append(el('summary','task-disclosure-btn','Run details'),el('p','sub','Run ID: '+data.id+' · Workspace: '+state.workspace));
+      hero.append(top,heading,sub,fullTask,runDetails);mainEl.append(hero);
 
       const layout=el('div','layout'),left=el('div','stack'),right=el('div','stack');
       const sequence=el('section','panel');const seqHead=el('div','section-head');seqHead.append(el('h2','','Sequence'),el('span','eyebrow',data.workers.length+' worker'+(data.workers.length===1?'':'s')));sequence.append(seqHead);
-      const flow=el('div','sequence');flow.append(agentCard({role:'lead',title:'Research and plan',status:data.plan?'completed':state.status==='planning'?'planning':state.status==='launching'?'launching':'pending',agent:leader,model:leadModel,effort:leadEffort,stage:'plan',detail:state.leader_session_id||state.thread_id||'Session starting'}));
+      const flow=el('div','sequence');flow.append(agentCard({role:'lead',title:'Research and plan',status:data.plan?'completed':state.status==='planning'?'planning':state.status==='launching'?'launching':'pending',agent:leader,model:leadModel,effort:leadEffort,stage:'plan',detail:data.plan?'':'Session starting'}));
       if(data.workers.length){
         flow.append(el('div','connector'));
         const branch=el('div','branch');
         data.workers.forEach((worker,index)=>{
           const isLast=index===data.workers.length-1;
           const result=worker.result||{},usage=result.usage||{};const tokens=usage.total_tokens||((usage.input_tokens||0)+(usage.output_tokens||0));
-          branch.append(agentCard({role:'worker',title:worker.title||'Assignment '+worker.id,status:worker.status,agent:worker.agent,model:worker.model,effort:worker.effort,stage:'worker:'+worker.id,detail:readableResult(result.error||result.result?.summary||worker.criterion||'Waiting for assignment'),meta:[result.conversation_id?short(result.conversation_id):null,tokens?tokens.toLocaleString()+' tokens':null,result.finished_at?date(result.finished_at):null].filter(Boolean).join(' · '),isLastWorker:isLast}));
+          branch.append(agentCard({role:'worker',title:worker.title||'Assignment '+worker.id,status:worker.status,agent:worker.agent,model:worker.model,effort:worker.effort,stage:'worker:'+worker.id,detail:readableResult(result.error||result.result?.summary||worker.criterion||'Waiting for assignment'),meta:[tokens?Math.round(tokens/1000)+'k tokens':null,result.finished_at?new Date(result.finished_at*1000).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}):null].filter(Boolean).join(' · '),isLastWorker:isLast}));
         });
         flow.append(branch);
         flow.append(el('div','connector'));
@@ -491,88 +508,54 @@
       }else{
         flow.append(el('div','connector'));
       }
-      flow.append(agentCard({role:'review',title:'Review and synthesis',status:data.final?'completed':state.status==='resuming'?'resuming':'pending',agent:leader,model:leadModel,effort:leadEffort,stage:'resume',detail:'One review after all workers finish'}));
+      flow.append(agentCard({role:'review',title:'Review and synthesis',status:data.final?'completed':state.status==='resuming'?'resuming':'pending',agent:leader,model:leadModel,effort:leadEffort,stage:'resume',detail:data.final?'':'One review after all workers finish'}));
       sequence.append(flow);left.append(sequence);
 
       const summary=el('section','panel');const sumHead=el('div','section-head');sumHead.append(el('h2','','Summary'));summary.append(sumHead);
-      const table=el('table','summary-table');
-      const thead=el('thead'),trHead=el('tr');trHead.append(el('th','','Agent'),el('th','','Model'),el('th','','Effort'));thead.append(trHead);table.append(thead);
-      const tbody=el('tbody');
-      const leadRow=el('tr'),leadTd1=el('td'),leadTd2=el('td'),leadTd3=el('td','',leadEffort||'default');
-      leadTd1.append(el('strong','','Leader'),el('span','muted',' ('+(names[leader]||leader)+')'));
-      leadTd2.append(el('code','',leadModel||'pending'));
-      leadRow.append(leadTd1,leadTd2,leadTd3);tbody.append(leadRow);
-      for(const w of data.workers){
-        const wRow=el('tr'),wTd1=el('td'),wTd2=el('td'),wTd3=el('td','',w.effort||'default');
-        wTd1.append(el('strong','','Worker '+w.id),el('span','muted',' ('+(names[w.agent]||w.agent)+')'));
-        wTd2.append(el('code','',w.model||'pending'));
-        wRow.append(wTd1,wTd2,wTd3);tbody.append(wRow);
+      const completed=data.workers.filter(worker=>worker.status==='completed').length;
+      const failed=data.workers.filter(worker=>worker.status==='failed').length;
+      const tokens=data.workers.reduce((total,worker)=>{const usage=worker.result?.usage||{};return total+(usage.total_tokens||((usage.input_tokens||0)+(usage.output_tokens||0)));},0);
+      const elapsed=(state.completed_at||Date.now()/1000)-state.started_at;
+      const metrics=el('div','summary-metrics');
+      for(const [value,label] of [[String(completed),'workers completed'],[String(failed),'failed'],[tokens?Math.round(tokens/1000)+'k':'Pending','worker tokens'],[Number.isFinite(elapsed)&&elapsed>=0?Math.round(elapsed/60)+'m '+Math.round(elapsed%60)+'s':'Pending','duration']]){
+        const metric=el('div','summary-metric');metric.append(el('strong','',value),el('span','',label));metrics.append(metric);
       }
-      table.append(tbody);summary.append(table);
-      if(state.error){
-        summary.append(el('p','result error',state.error));
-      }else if(data.final){
-        let parsed;
-        try{parsed=JSON.parse(data.final);}catch(_error){}
-        if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed)){
-          const output=el('div','result-details');output.append(el('h3','','Result'));
-          const label=key=>key.replaceAll('_',' ').replace(/\b\w/g,char=>char.toUpperCase());
-          const addGroup=(name,values)=>{
-            const group=el('div','result-group');if(name)group.append(el('strong','',name));
-            const list=el('dl');
-            for(const [key,value] of Object.entries(values)){
-              if(value===null||value===undefined)continue;
-              list.append(el('dt','',label(key)),el('dd','',Array.isArray(value)?(value.length?value.join(', '):'None'):String(value)));
-            }
-            group.append(list);output.append(group);
-          };
-          for(const [key,value] of Object.entries(parsed)){
-            if(key==='workers'&&Array.isArray(value)){
-              value.forEach((worker,index)=>addGroup('Worker '+(worker?.id||String(index+1).padStart(2,'0')),worker&&typeof worker==='object'?Object.fromEntries(Object.entries(worker).filter(([field])=>field!=='id')):{value:worker}));
-            }else if(value&&typeof value==='object'&&!Array.isArray(value)){
-              addGroup(label(key),value);
-            }else{
-              addGroup('',{[key]:value});
-            }
-          }
-          summary.append(output);
-        }else{
-          const preview=data.final.length>320?data.final.slice(0,320).trimEnd()+'…':data.final;
-          summary.append(el('div','result result-preview',preview));
-          if(preview!==data.final){const full=el('details','raw-disclosure');full.append(el('summary','','Full result'),el('div','result',data.final));summary.append(full);}
-        }
-      }else{
-        summary.append(el('p','sub','The lead agent’s final review will appear here.'));
-      }
-      const rawDetails=el('details','raw-disclosure');
-      const rawDataString=data.final||(data.aggregate?JSON.stringify(data.aggregate,null,2):JSON.stringify({leader:{agent:leader,model:leadModel,effort:leadEffort},workers:data.workers.map(w=>({id:w.id,agent:w.agent,model:w.model,effort:w.effort}))},null,2));
-      const rawSummary=el('summary','','Raw output'),rawActions=el('div','raw-actions');
-      const copyBtn=el('button','secondary','Copy raw output');copyBtn.type='button';
-      copyBtn.onclick=async()=>{try{await navigator.clipboard.writeText(rawDataString);copyBtn.textContent='Copied!';setTimeout(()=>{copyBtn.textContent='Copy raw output';},2000);}catch(e){copyBtn.textContent='Failed to copy';}};
-      rawActions.append(copyBtn);
-      rawDetails.append(rawSummary,rawActions,el('pre','raw-pre',rawDataString));
-      summary.append(rawDetails);left.append(summary);
+      summary.append(metrics);
+      let parsed=null;
+      try{parsed=JSON.parse(data.final);}catch(_error){}
+      const resultText=parsed?.result?.summary||parsed?.summary||(data.final&&!parsed?data.final.split(/\n\s*\n/)[0].replace(/^#+\s*/, '').replace(/\*\*/g,''):'');
+      const resultGroup=el('div','summary-group');resultGroup.append(el('h3','','Result'),el('p','sub',state.error||resultText||(!data.final?'The lead agent’s final review will appear here.':'The lead review is complete.')));summary.append(resultGroup);
+      const changed=Array.isArray(parsed?.changed_files)?parsed.changed_files:[];
+      if(!changed.length&&data.final&&!parsed){for(const match of data.final.matchAll(/\[([^\]]+\.(?:html|py|md|js|css))\]\([^)]+\)/g))if(!changed.includes(match[1]))changed.push(match[1]);}
+      if(changed.length){const group=el('div','summary-group');group.append(el('h3','','Changed'));const list=el('ul');for(const file of changed)list.append(el('li','sub',file));group.append(list);summary.append(group);}
+      const reviewText=parsed?.review||parsed?.review_summary;
+      if(reviewText){const group=el('div','summary-group');group.append(el('h3','','Review'),el('p','sub',String(reviewText)));summary.append(group);}
+      const details=el('details','raw-disclosure');details.append(el('summary','','Run details'));
+      const table=el('table','summary-table');const thead=el('thead'),trHead=el('tr');trHead.append(el('th','','Agent'),el('th','','Model'),el('th','','Effort'));thead.append(trHead);table.append(thead);const tbody=el('tbody');
+      for(const [name,model,effort] of [['Lead',leadModel,leadEffort],...data.workers.map(worker=>['Worker '+worker.id,worker.model,worker.effort])]){const row=el('tr');row.append(el('td','',name),el('td','',model||'Pending'),el('td','',effort||'Default'));tbody.append(row);}
+      table.append(tbody);details.append(table);
+      const rawDataString=data.final||(data.aggregate?JSON.stringify(data.aggregate,null,2):'');
+      if(rawDataString){const raw=el('details','raw-disclosure'),copyBtn=el('button','secondary','Copy raw output');copyBtn.type='button';copyBtn.onclick=async()=>{try{await navigator.clipboard.writeText(rawDataString);copyBtn.textContent='Copied';}catch(_error){copyBtn.textContent='Could not copy';}};const actions=el('div','raw-actions');actions.append(copyBtn);raw.append(el('summary','','Raw output'),actions,el('pre','raw-pre',rawDataString));details.append(raw);}
+      summary.append(details);left.append(summary);
 
       const activity=el('section','panel');activity.id='activity';
       const activityHead=el('div','section-head'),selectedWorker=data.workers.find(worker=>scope==='worker:'+worker.id);
-      activityHead.append(el('h2','','Agent activity'));
+      const activityTitle=el('div','activity-title');activityTitle.append(el('h2','','Agent activity'),el('span','live'+(connected?' connected':''),connected?'Live':'Connecting'));activityHead.append(activityTitle);
       const actControls=el('div','activity-controls');
-      actControls.append(el('span','live'+(connected?' connected':''),connected?'Live':'Connecting'));
-      const rawToggle=el('button','secondary raw-toggle-btn',rawActivity?'Readable':'Raw');
-      rawToggle.type='button';
-      rawToggle.onclick=()=>{rawActivity=!rawActivity;render(latest);};
-      actControls.append(rawToggle);
+      const mode=el('div','mode-control');
+      for(const [label,isRaw] of [['Activity',false],['Raw',true]]){const button=el('button','raw-toggle-btn'+(rawActivity===isRaw?' selected':''),label);button.type='button';button.setAttribute('aria-pressed',String(rawActivity===isRaw));button.onclick=()=>{rawActivity=isRaw;render(latest);};mode.append(button);}
+      actControls.append(mode);
       activityHead.append(actControls);
 
       const scopeName=scope==='plan'?'Research and plan':scope==='resume'?'Review and synthesis':selectedWorker?'Worker '+selectedWorker.id+' · '+selectedWorker.title:'Research and plan';
       activity.append(activityHead,el('p','sub',scopeName+' · '+(scope.startsWith('worker:')?modelText(selectedWorker?.agent,selectedWorker?.model,selectedWorker?.effort):modelText(leader,leadModel,leadEffort))));
       const feed=el('div','feed');feed.style.marginTop='13px';const rows=data.activity.filter(event=>event.stage===scope&&(rawActivity||!['STARTED','ACTIVE','item.started'].includes(event.state)));
-      if(rows.length){for(const event of rows)feed.append(rawActivity?activityRow(event):readableActivityRow(event));}
+      if(rows.length){for(const event of [...rows].reverse())feed.append(rawActivity?activityRow(event):readableActivityRow(event));}
       else feed.append(el('div','empty','No activity recorded for this agent yet.'));
       activity.append(feed);right.append(activity);
       layout.append(left,splitterFor(layout),right);mainEl.append(layout,el('p','path',data.path));
       if(window.matchMedia('(min-width: 1061px)').matches)setSplit(layout,splitWidth);
-      feed.scrollTop=feed.scrollHeight;
+      feed.scrollTop=0;
     }
     async function choose(id){
       view='run';selected=id;scope='plan';connected=false;if(live)live.close();live=null;renderRuns();mainEl.replaceChildren(el('div','empty','Loading chat…'));

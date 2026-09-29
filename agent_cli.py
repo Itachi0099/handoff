@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import time
 
 
 AGENTS = ("codex", "agy", "claude")
@@ -221,12 +222,16 @@ def run(agent, model, effort, workspace, prompt, schema, log, session_id=None, r
             proc.stdin.close()
         for line in proc.stdout:
             line = redact(line, secrets)
-            output.write(line)
-            output.flush()
             try:
-                events.append(json.loads(line))
+                event = json.loads(line)
+                events.append(event)
+                if isinstance(event, dict):
+                    output.write(json.dumps({**event, "_handoff_at": time.time()}) + "\n")
+                else:
+                    output.write(line)
             except json.JSONDecodeError:
-                pass
+                output.write(line)
+            output.flush()
         returncode = proc.wait()
         proc.stdout.close()
     error_path.write_text(redact(error_path.read_text(), secrets))

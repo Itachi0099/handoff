@@ -123,10 +123,12 @@ def events_from_file(stage, path, limit=100):
         with path.open() as stream:
             for line in stream:
                 try:
-                    normalized = normalize(stage, json.loads(line))
+                    event = json.loads(line)
+                    normalized = normalize(stage, event)
                 except json.JSONDecodeError:
                     continue
                 if normalized:
+                    normalized["at"] = event.get("_handoff_at") or event.get("timestamp") or event.get("at")
                     events.append(normalized)
     except OSError:
         return []
