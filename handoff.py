@@ -15,6 +15,8 @@ import uuid
 import agent_cli
 import interactive
 import isolation
+import process_runner
+import run_control
 
 
 ROOT = Path(__file__).resolve().parent
@@ -115,32 +117,35 @@ def start(task, count, environment, workspace, leader, follower, leader_model,
               "a compact structured result. Give one concrete success criterion per worker. "
               "Do not make file changes in this planning turn. Task: " + task)
     try:
-        thread_id, plan = agent_cli.run(leader, model, effort, workspace, prompt,
-                                        ROOT / "handoff.schema.json", run / "plan.jsonl",
-                                        timeout=profile.get("plan_timeout_seconds", 900),
-                                        cancel_path=run / "cancel.requested")
-        workers = plan["workers"]
-        if len(workers) != count or any(not all(isinstance(w.get(k), str) and w[k].strip()
-                                                 for k in ("title", "worker_prompt", "success_criterion"))
-                                            for w in workers):
-            raise ValueError(f"Expected {count} complete worker assignments")
-        state["leader_session_id"] = thread_id
-        state["thread_id"] = thread_id
-        state["status"] = "delegated"
-        state["workers"] = [{"id": f"{i:02d}", "title": worker["title"],
-                              "status": "pending"} for i, worker in enumerate(workers, 1)]
-        save(run / "plan.json", plan)
-        save(state_path, state)
+        with run_control.RunOwner(run, "planning"):
+            thread_id, plan = agent_cli.run(leader, model, effort, workspace, prompt,
+                                            ROOT / "handoff.schema.json", run / "plan.jsonl",
+                                            timeout=profile.get("plan_timeout_seconds", 900),
+                                            cancel_path=run_control.cancel_path(run))
+            workers = plan["workers"]
+            if len(workers) != count or any(not all(isinstance(w.get(k), str) and w[k].strip()
+                                                     for k in ("title", "worker_prompt", "success_criterion"))
+                                                for w in workers):
+                raise ValueError(f"Expected {count} complete worker assignments")
+            state["leader_session_id"] = thread_id
+            state["thread_id"] = thread_id
+            state["status"] = "delegated"
+            state["workers"] = [{"id": f"{i:02d}", "title": worker["title"],
+                                  "status": "pending"} for i, worker in enumerate(workers, 1)]
+            save(run / "plan.json", plan)
+            save(state_path, state)
         with (run / "runner.stdout.txt").open("w") as stdout, \
              (run / "runner.stderr.txt").open("w") as stderr:
-            subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "supervise", str(run)],
-                             cwd=workspace, stdin=subprocess.DEVNULL, stdout=stdout,
-                             stderr=stderr, start_new_session=True)
+            supervisor = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "supervise", str(run)],
+                                          cwd=workspace, stdin=subprocess.DEVNULL, stdout=stdout,
+                                          stderr=stderr, start_new_session=True)
+        run_control.record_owner(run, supervisor.pid, "supervise")
         print(run)
-    except Exception as exc:
-        state["status"] = ("cancelled" if isinstance(exc, agent_cli.process_runner.CancelledError)
+    except BaseException as exc:
+        state["status"] = ("cancelled" if isinstance(exc, (process_runner.CancelledError, KeyboardInterrupt))
                            else "failed")
-        state["error"] = str(exc)
+        state["error"] = str(exc) or type(exc).__name__
+        state["completed_at"] = time.time()
         save(state_path, state)
         raise
 
@@ -173,7 +178,7 @@ def run_worker(run, assignment, worker_id, agent, model, effort, workspace, base
         _, result = agent_cli.run(agent, model, effort, workspace, prompt,
                                    ROOT / "worker.schema.json", directory / "events.jsonl",
                                    role="follower", timeout=timeout,
-                                   cancel_path=run / "cancel.requested", metadata=metadata)
+                                   cancel_path=run_control.cancel_path(run), metadata=metadata)
         if metadata.get("raw_event"):
             save(directory / "raw.json", metadata["raw_event"])
         record = {"id": worker_id, "title": assignment["title"], "status": "completed",
@@ -214,9 +219,14 @@ def prepare_isolation(run, state, workspace, count):
     cwds = {}
     for i in range(1, count + 1):
         worker_id = f"{i:02d}"
+        if run_control.cancel_requested(run):
+            raise process_runner.CancelledError("cancelled while preparing worktrees")
         cwd, warnings = isolation.add_worktree(base, "w" + worker_id,
                                                setup=profile.get("worktree_setup"),
-                                               copy_paths=profile.get("worktree_copy", []))
+                                               copy_paths=profile.get("worktree_copy", []),
+                                               setup_timeout=profile.get("setup_timeout_seconds", 900),
+                                               cancel_path=run_control.cancel_path(run),
+                                               log_dir=run / "workers" / worker_id)
         base.warnings += [f"w{worker_id}: {w}" for w in warnings]
         cwds[worker_id] = cwd
     state["isolation"] = base.to_dict()
@@ -245,8 +255,16 @@ def integrate_changes(run, state, base, aggregate):
 
 
 def supervise(run):
+    state = json.loads((run / "state.json").read_text())
+    if state.get("status") != "delegated":
+        print(f"not supervising: run is {state.get('status')}", file=sys.stderr)
+        return
+    with run_control.RunOwner(run, "supervise"):
+        _supervise(run, state)
+
+
+def _supervise(run, state):
     state_path = run / "state.json"
-    state = json.loads(state_path.read_text())
     workspace = Path(state["workspace"])
     profile = ENVIRONMENTS.get(state["environment"], {})
     assignments = json.loads((run / "plan.json").read_text())["workers"]
@@ -254,6 +272,8 @@ def supervise(run):
     try:
         state["status"] = "preparing"
         save(state_path, state)
+        if run_control.cancel_requested(run):
+            raise process_runner.CancelledError("cancelled before workers started")
         base, cwds = prepare_isolation(run, state, workspace, len(assignments))
         state["status"] = "workers_running"
         state["workers_started_at"] = time.time()
@@ -274,11 +294,8 @@ def supervise(run):
                     if worker["id"] == result["id"]:
                         worker["status"] = result["status"]
                 save(state_path, state)
-        if (run / "cancel.requested").exists():
-            state["status"] = "cancelled"
-            state["completed_at"] = time.time()
-            save(state_path, state)
-            return
+        if run_control.cancel_requested(run):
+            raise process_runner.CancelledError("cancelled while workers were running")
         aggregate = {"task": state["task"],
                      "workers": [results[f"{i:02d}"] for i in range(1, len(assignments) + 1)]}
         integration = None
@@ -294,7 +311,7 @@ def supervise(run):
         review_bundle = None
         if integration:
             review_bundle = review_workspace / ".handoff-review"
-            review_bundle.mkdir()
+            review_bundle.mkdir(exist_ok=True)
             shutil.copy2(run / "plan.json", review_bundle / "plan.json")
             shutil.copy2(run / "aggregate.json", review_bundle / "aggregate.json")
         plan_path = (review_bundle / "plan.json") if review_bundle else (run / "plan.json")
@@ -307,16 +324,20 @@ def supervise(run):
                   "against its criterion, inspect the actual changes, and report failed "
                   "workers and unresolved issues. ")
         if integration:
-            review += (f"The original workspace is unchanged. The proposed combined patch is "
-                       f"{run / 'final.patch'}. Report integration conflicts, excluded workers, "
-                       "and file overlaps from the aggregate. ")
+            # Point at git, not at files in the run directory: a sandboxed reviewer may not be
+            # allowed to read outside its cwd.
+            review += (f"The original workspace is unchanged. The combined change is "
+                       f"`git diff {base.sha} HEAD` in this directory; each merged worker is a "
+                       f"merge commit (`git log --oneline {base.sha}..HEAD`). Ignore "
+                       "`.handoff-review/`. Report integration conflicts, excluded workers, and "
+                       "file overlaps from the aggregate. ")
         review += "Give a concise final answer with changed files and verification limits."
         try:
             _, final = agent_cli.run(state.get("leader", "codex"), state["coordinator_model"],
                                      state.get("leader_effort", state.get("coordinator_effort")),
                                      review_workspace, review, None, run / "resume.jsonl",
                                      role="review", timeout=profile.get("review_timeout_seconds", 900),
-                                     cancel_path=run / "cancel.requested")
+                                     cancel_path=run_control.cancel_path(run))
         finally:
             if review_bundle:
                 shutil.rmtree(review_bundle)
@@ -329,13 +350,18 @@ def supervise(run):
         state["final"] = final
         state["completed_at"] = time.time()
         save(state_path, state)
-    except Exception as exc:
+    except BaseException as exc:
         # Worktrees are kept for inspection; `handoff discard` removes them.
-        state["status"] = ("cancelled" if isinstance(exc, agent_cli.process_runner.CancelledError)
-                           else "failed")
-        state["error"] = str(exc)
+        cancelled = isinstance(exc, (process_runner.CancelledError, KeyboardInterrupt))
+        state["status"] = "cancelled" if cancelled else "failed"
+        state["error"] = str(exc) or type(exc).__name__
+        state["completed_at"] = time.time()
+        for worker in state.get("workers", []):
+            if worker["status"] in ("pending", "running"):
+                worker["status"] = "cancelled" if cancelled else "failed"
         save(state_path, state)
-        raise
+        if not cancelled:
+            raise
 
 
 def load_finished(run):
@@ -391,12 +417,40 @@ def show_diff(run, worker=None, stat=False):
         sys.stdout.write(path.read_text())
 
 
-def cancel_run(run):
-    state = json.loads((run / "state.json").read_text())
+def cancel_run(run, force=False):
+    state_path = run / "state.json"
+    state = json.loads(state_path.read_text())
     if state.get("status") not in ACTIVE_STATUSES:
         raise ValueError(f"run is already {state.get('status')}")
-    (run / "cancel.requested").write_text(str(time.time()) + "\n")
-    print(f"Cancellation requested for {run.name}")
+    run_control.request_cancel(run, "handoff cancel")
+    owner, info = run_control.supervisor_status(run)
+    if owner == "running":
+        print(f"Cancellation requested; supervisor pid {info['pid']} is stopping its agents.")
+        return
+    if owner in ("stale", "unknown") and not force:
+        raise ValueError(f"supervisor is {owner}; rerun with --force to kill its agents and "
+                         "mark the run failed")
+    killed = run_control.kill_orphans(run)
+    # The owner is gone, so this is the only writer left.
+    state["status"] = "failed"
+    state["error"] = f"supervisor {owner} while run was {state.get('status')}; marked failed by handoff cancel"
+    state["completed_at"] = time.time()
+    for worker in state.get("workers", []):
+        if worker["status"] in ("pending", "running"):
+            worker["status"] = "failed"
+    save(state_path, state)
+    print(f"Supervisor was {owner}; killed {len(killed)} orphaned agent process group(s). "
+          "Run marked failed; worktrees are kept (handoff discard removes them).")
+
+
+def show_status(run):
+    state_text = (run / "state.json").read_text()
+    print(state_text, end="")
+    if json.loads(state_text).get("status") in ACTIVE_STATUSES:
+        owner, info = run_control.supervisor_status(run)
+        if owner != "running":
+            print(f"warning: run is active but its supervisor is {owner}; "
+                  "use `handoff cancel` to clean it up", file=sys.stderr)
 
 
 def main():
@@ -424,7 +478,10 @@ def main():
                               help="run workers directly in the workspace (no worktree isolation)")
     commands.add_parser("supervise").add_argument("run", type=Path)
     commands.add_parser("status").add_argument("run", type=Path)
-    commands.add_parser("cancel", help="stop active agent processes").add_argument("run", type=Path)
+    cancel_parser = commands.add_parser("cancel", help="stop active agent processes")
+    cancel_parser.add_argument("run", type=Path)
+    cancel_parser.add_argument("--force", action="store_true",
+                               help="also clean up runs whose supervisor is stale or unknown")
     apply_parser = commands.add_parser("apply", help="apply a finished run's final.patch to its workspace")
     apply_parser.add_argument("run", type=Path)
     apply_parser.add_argument("--dry-run", action="store_true")
@@ -445,7 +502,7 @@ def main():
         try:
             selection = interactive.setup(ENVIRONMENTS, Path.cwd().resolve())
             start(*selection)
-        except (interactive.Cancelled, KeyboardInterrupt, EOFError):
+        except (interactive.Cancelled, KeyboardInterrupt, EOFError, process_runner.CancelledError):
             print("Handoff cancelled.")
         except ValueError as exc:
             parser.error(str(exc))
@@ -492,6 +549,9 @@ def main():
                   args.follower_effort, args.run_id, args.in_place)
         except ValueError as exc:
             parser.error(str(exc))
+        except (KeyboardInterrupt, process_runner.CancelledError):
+            print("Handoff cancelled.", file=sys.stderr)
+            sys.exit(130)
     elif args.command == "models":
         try:
             available = agent_cli.models(args.agent)
@@ -514,7 +574,7 @@ def main():
                 if args.command == "diff":
                     show_diff(args.run.resolve(), args.worker, args.stat)
                 else:
-                    cancel_run(args.run.resolve())
+                    cancel_run(args.run.resolve(), args.force)
         except (ValueError, isolation.GitError) as exc:
             parser.error(str(exc))
     elif args.command == "ui":
@@ -524,7 +584,7 @@ def main():
             subprocess.run([sys.executable, str(ROOT / "webui.py"), "--port", str(args.port)],
                            check=True)
     else:
-        print((args.run / "state.json").read_text())
+        show_status(args.run.resolve())
 
 
 if __name__ == "__main__":

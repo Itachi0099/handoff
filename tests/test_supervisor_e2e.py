@@ -38,11 +38,12 @@ def fake_run(agent, model, effort, workspace, prompt, schema, log, session_id=No
     assert role == "review" and Path(workspace).is_dir()
     assert (Path(workspace) / ".handoff-review" / "plan.json").is_file()
     assert (Path(workspace) / ".handoff-review" / "aggregate.json").is_file()
+    assert "git diff " in prompt
     return None, "final review"
 
 handoff.agent_cli.run = fake_run
 real_popen = subprocess.Popen
-handoff.subprocess.Popen = lambda *a, **k: None if "supervise" in a[0] else real_popen(*a, **k)
+handoff.subprocess.Popen = lambda *a, **k: type("P", (), {"pid": 999999})() if "supervise" in a[0] else real_popen(*a, **k)
 handoff.start("task", 4, "testing", ws, None, None, None, None, None, None)
 run = next((ws / ".handoff/testing/runs").iterdir())
 subprocess.Popen = real_popen

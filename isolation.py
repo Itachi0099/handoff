@@ -22,6 +22,8 @@ import tempfile
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+import process_runner
+
 STATE_ROOT = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "codex-antigravity"
 
 # Neutralise user config that would change commits or patch format.
@@ -96,14 +98,20 @@ def worktree_root(run_id: str) -> Path:
     return STATE_ROOT / "worktrees" / run_id
 
 
-def ensure_excluded(top: Path, pattern: str = ".handoff/") -> None:
-    """Keep run directories out of `git status`, snapshots and diffs."""
+EXCLUDED = (".handoff/", ".handoff-review/")
+
+
+def ensure_excluded(top: Path, patterns=EXCLUDED) -> None:
+    """Keep run directories and the review bundle out of `git status`, snapshots and diffs.
+    info/exclude lives in the common git dir, so this also covers every worktree."""
     p = Path(git(top, "rev-parse", "--git-path", "info/exclude"))
     p = p if p.is_absolute() else top / p
     p.parent.mkdir(parents=True, exist_ok=True)
     text = p.read_text() if p.exists() else ""
-    if pattern not in text.splitlines():
-        p.write_text(text + ("" if not text or text.endswith("\n") else "\n") + pattern + "\n")
+    missing = [pattern for pattern in patterns if pattern not in text.splitlines()]
+    if missing:
+        p.write_text(text + ("" if not text or text.endswith("\n") else "\n")
+                     + "".join(pattern + "\n" for pattern in missing))
 
 
 def _working_tree(top: Path) -> str:
@@ -145,6 +153,7 @@ def _make_shadow(ws: Path, repo: Path) -> None:
     shutil.copytree(ws, repo, symlinks=True,
                     ignore=lambda _d, names: [n for n in names if n in SHADOW_EXCLUDES])
     git(repo, "init", "-q")
+    ensure_excluded(repo)
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "--allow-empty", "-m", "handoff: shadow snapshot")
 
@@ -187,7 +196,7 @@ def remove_worktree(base: Base, name: str) -> None:
 
 
 def add_worktree(base: Base, name: str, setup: str | None = None, copy_paths=(),
-                 setup_timeout: int = 900) -> tuple[Path, list[str]]:
+                 setup_timeout: int = 900, cancel_path=None, log_dir=None) -> tuple[Path, list[str]]:
     """Create (or recreate, for retries) a worker worktree at the base commit.
     copy_paths: ignored files the worker needs (e.g. ".env"), relative to the workspace.
     setup: shell command run in the worker cwd (e.g. "bun install --frozen-lockfile")."""
@@ -208,9 +217,15 @@ def add_worktree(base: Base, name: str, setup: str | None = None, copy_paths=(),
             shutil.copy2(src, dst)
     warnings = []
     if setup:
-        p = subprocess.run(setup, shell=True, cwd=cwd, capture_output=True, text=True, timeout=setup_timeout)
-        if p.returncode != 0:
-            raise RuntimeError(f"worktree setup failed ({p.returncode}): {(p.stderr or p.stdout)[-2000:]}")
+        # Same runner as the agents: own process group, timeout, cancellable, logged.
+        log_dir = Path(log_dir) if log_dir else Path(base.root)
+        log_dir.mkdir(parents=True, exist_ok=True)
+        out, err = log_dir / "setup.stdout.txt", log_dir / "setup.stderr.txt"
+        rc = process_runner.run(["/bin/sh", "-c", setup], cwd, None, out, err, lambda _line: None,
+                                setup_timeout, cancel_path)
+        if rc != 0:
+            tail = (err.read_text(errors="replace") or out.read_text(errors="replace"))[-2000:]
+            raise RuntimeError(f"worktree setup failed ({rc}); see {err}: {tail}")
         dirty = git(base.worktree(name), "status", "--porcelain")
         if dirty:
             warnings.append(f"setup modified tracked files; they will appear in {name}'s diff:\n{dirty}")

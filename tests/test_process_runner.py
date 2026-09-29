@@ -53,8 +53,19 @@ def test_cancel(tmp):
         raise AssertionError("expected cancellation")
 
 
+def test_background_child_does_not_hold_pipe_open(tmp):
+    lines = []
+    started = time.monotonic()
+    code = process_runner.run(
+        [sys.executable, "-c", "import subprocess; subprocess.Popen(['sleep', '30']); print('done')"],
+        tmp, None, tmp / "child.jsonl", tmp / "child.err", lines.append, timeout=10)
+    assert code == 0 and lines == ["done"]
+    assert time.monotonic() - started < 7
+
+
 if __name__ == "__main__":
-    for test in (test_stream_and_cap, test_timeout, test_cancel):
+    for test in (test_stream_and_cap, test_timeout, test_cancel,
+                 test_background_child_does_not_hold_pipe_open):
         with tempfile.TemporaryDirectory() as directory:
             test(Path(directory))
             print("ok  ", test.__name__)

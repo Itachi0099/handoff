@@ -143,6 +143,21 @@ def test_copy_paths_cannot_escape_workspace(tmp: Path):
     iso.cleanup(base)
 
 
+def test_worktree_setup_uses_deadline(tmp: Path):
+    make_repo(tmp / "ws")
+    base = fresh(tmp, "r8")
+    logs = tmp / "setup-logs"
+    try:
+        iso.add_worktree(base, "w1", setup="sleep 30", setup_timeout=0.2,
+                         log_dir=logs)
+    except TimeoutError:
+        pass
+    else:
+        raise AssertionError("setup exceeded its deadline")
+    assert (logs / "setup.stdout.process.json").exists()
+    iso.cleanup(base)
+
+
 def test_apply_falls_back_to_3way_when_user_edited_meanwhile(tmp: Path):
     ws = make_repo(tmp / "ws")
     base = fresh(tmp, "r6")
