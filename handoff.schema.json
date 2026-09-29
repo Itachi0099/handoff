@@ -1,6 +1,19 @@
 {
   "type": "object",
   "properties": {
+    "research": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "source": {"type": "string"},
+          "finding": {"type": "string"}
+        },
+        "required": ["source", "finding"],
+        "additionalProperties": false
+      }
+    },
     "workers": {
       "type": "array",
       "minItems": 1,
@@ -17,6 +30,6 @@
       }
     }
   },
-  "required": ["workers"],
+  "required": ["research", "workers"],
   "additionalProperties": false
 }

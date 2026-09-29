@@ -1,6 +1,7 @@
 """CLI adapters and model discovery for handoff agents."""
 
 import json
+import time
 import os
 from pathlib import Path
 import re
@@ -154,6 +155,7 @@ def run(agent, model, effort, workspace, prompt, schema, log, session_id=None, r
                                add_dirs)
     session_event = None
     final_events = []
+    timestamp_path = log.with_suffix(".timestamps.jsonl")
 
     def collect(line):
         nonlocal session_event
@@ -161,6 +163,8 @@ def run(agent, model, effort, workspace, prompt, schema, log, session_id=None, r
             event = json.loads(line)
         except json.JSONDecodeError:
             return
+        timestamps.write(json.dumps({"at": time.time()}) + "\n")
+        timestamps.flush()
         if (agent == "codex" and event.get("type") == "thread.started") or (
                 agent == "claude" and event.get("type") == "system"):
             session_event = event
@@ -180,9 +184,10 @@ def run(agent, model, effort, workspace, prompt, schema, log, session_id=None, r
                 metadata["usage"] = raw.get("usage", event.get("usage", {}))
                 metadata["conversation_id"] = raw.get("conversation_id", event.get("session_id"))
 
-    returncode = process_runner.run(args, workspace, stdin_text, log,
-                                    log.parent / (log.stem + ".stderr.txt"), collect,
-                                    timeout, cancel_path)
+    with timestamp_path.open("w") as timestamps:
+        returncode = process_runner.run(args, workspace, stdin_text, log,
+                                        log.parent / (log.stem + ".stderr.txt"), collect,
+                                        timeout, cancel_path)
     if returncode:
         raise RuntimeError(f"{agent} exited {returncode}; see {log} and {log.stem}.stderr.txt")
     events = ([session_event] if session_event else []) + final_events

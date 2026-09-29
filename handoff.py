@@ -106,7 +106,9 @@ def start(task, count, environment, workspace, leader, follower, leader_model,
                                    "environment": environment, "started_at": state["started_at"]}) + "\n")
     ensure_dashboard()
     prompt = (f"You are coordinating {count} independent {follower} CLI followers. "
-              "Inspect the workspace and research what is needed for the task. "
+              "Inspect the workspace yourself before assigning work. Use available tools to read relevant project files. "
+              "Record concrete research findings with the relative file path or other source for each finding in the research array. "
+              "Do not delegate your own research step to a worker. "
               f"Split implementation into exactly {count} bounded, independent assignments. "
               "Put your research and concrete implementation guidance into each worker prompt. "
               "Refer to files by paths relative to the workspace root, never absolute paths, "
@@ -123,6 +125,25 @@ def start(task, count, environment, workspace, leader, follower, leader_model,
                                             timeout=profile.get("plan_timeout_seconds", 900),
                                             cancel_path=run_control.cancel_path(run))
             workers = plan["workers"]
+            research = plan.get("research")
+            if not isinstance(research, list) or not research or any(
+                    not isinstance(item, dict) or not all(
+                        isinstance(item.get(key), str) and item[key].strip()
+                        for key in ("source", "finding")) for item in research):
+                raise ValueError("Expected sourced lead research findings")
+            if leader == "codex":
+                used_tool = False
+                with (run / "plan.jsonl").open() as stream:
+                    for line in stream:
+                        try:
+                            event = json.loads(line)
+                        except json.JSONDecodeError:
+                            continue
+                        if (event.get("item") or {}).get("type") in ("command_execution", "mcp_tool_call"):
+                            used_tool = True
+                            break
+                if not used_tool:
+                    raise ValueError("Codex lead recorded research without inspecting the workspace")
             if len(workers) != count or any(not all(isinstance(w.get(k), str) and w[k].strip()
                                                      for k in ("title", "worker_prompt", "success_criterion"))
                                                 for w in workers):

@@ -51,8 +51,12 @@ def make_run(tmp):
     ws = tmp / "ws"; ws.mkdir()
     subprocess.run("git init -q && git -c commit.gpgsign=false -c user.name=t -c user.email=t@t commit -q --allow-empty -m i",
                    shell=True, cwd=ws, check=True)
-    plan = {"workers": [{"title": f"t{i}", "worker_prompt": "p", "success_criterion": "c"} for i in (1, 2)]}
-    handoff.agent_cli.run = lambda *a, **k: ("sess", plan)
+    plan = {"research": [{"source": "workspace", "finding": "The workspace is a new test repository."}],
+            "workers": [{"title": f"t{i}", "worker_prompt": "p", "success_criterion": "c"} for i in (1, 2)]}
+    def fake_plan(*args, **kwargs):
+        args[6].write_text(json.dumps({"type": "item.completed", "item": {"type": "command_execution"}}) + "\n")
+        return "sess", plan
+    handoff.agent_cli.run = fake_plan
     real = subprocess.Popen
     handoff.subprocess.Popen = lambda *a, **k: type("P", (), {"pid": 999999})()
     try:

@@ -117,15 +117,27 @@ def events_from_file(stage, path, limit=100):
     if not path.is_file():
         return []
     events = []
+    timestamp_path = path.with_suffix(".timestamps.jsonl")
+    timestamps = []
+    if timestamp_path.is_file():
+        try:
+            with timestamp_path.open() as stream:
+                timestamps = [json.loads(line).get("at") for line in stream]
+        except (OSError, json.JSONDecodeError):
+            timestamps = []
     try:
         with path.open() as stream:
+            event_index = 0
             for line in stream:
                 try:
-                    normalized = normalize(stage, json.loads(line))
+                    event = json.loads(line)
                 except json.JSONDecodeError:
                     continue
+                normalized = normalize(stage, event)
                 if normalized:
+                    normalized["at"] = event.get("timestamp") or event.get("time") or (timestamps[event_index] if event_index < len(timestamps) else None)
                     events.append(normalized)
+                event_index += 1
     except OSError:
         return []
     return events[-limit:]
@@ -158,6 +170,7 @@ def detail(run):
 def fingerprint(run, state):
     paths = [run / "state.json", run / "plan.json", run / "aggregate.json", run / "final.txt"]
     paths += [path for _, path in stages(run, state)]
+    paths += [path.with_suffix(".timestamps.jsonl") for _, path in stages(run, state)]
     paths += [run / "workers" / worker.get("id", "") / "result.json"
               for worker in state.get("workers", [])]
     result = []
@@ -199,6 +212,18 @@ class Handler(BaseHTTPRequestHandler):
             body = (ROOT / "webui.html").read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        assets = {"/assets/agent-codex.png": "image/png",
+                  "/assets/agent-claude.svg": "image/svg+xml",
+                  "/assets/agent-antigravity.png": "image/png"}
+        if path in assets:
+            body = (ROOT / path.lstrip("/")).read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", assets[path])
+            self.send_header("Cache-Control", "public, max-age=86400")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)

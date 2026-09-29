@@ -19,9 +19,9 @@ calls = []
 def fake_run(agent, model, effort, workspace, prompt, schema, log, session_id=None, role="leader",
              add_dirs=(), timeout=1800, cancel_path=None, metadata=None):
     calls.append({"role": role, "cwd": str(workspace), "add_dirs": list(map(str, add_dirs)), "resume": bool(session_id)})
-    log.write_text("")
+    log.write_text(json.dumps({"type": "item.completed", "item": {"type": "command_execution"}}) + "\n" if role == "leader" else "")
     if role == "leader":
-        return "sess-1", {"workers": [
+        return "sess-1", {"research": [{"source": "a.txt", "finding": "Existing text has three lines."}], "workers": [
             {"title": "t1", "worker_prompt": f"edit {ws}/a.txt line 2 -> ONE", "success_criterion": "c"},
             {"title": "t2", "worker_prompt": "edit a.txt line 2 -> TWO (conflicts)", "success_criterion": "c"},
             {"title": "t3", "worker_prompt": "create b.txt", "success_criterion": "c"},
