@@ -1,6 +1,6 @@
 # CLI agent handoff
 
-The leader makes one plan with independent assignments and exits. A detached Python supervisor launches 1–4 follower CLI processes, waits for all of them locally, writes an aggregate, and resumes the saved leader session exactly once. No leader model request runs while followers are active. Choose Codex, Antigravity (`agy`), or Claude Code for either role. Each run uses the selected workspace and stores handoff files in its `.handoff/<environment>/runs/` directory.
+The lead makes one plan with independent assignments and exits. A detached Python supervisor launches 1–4 worker CLI processes, waits for all of them locally, integrates their changes, and starts a fresh lead review. No lead model request runs while workers are active. Choose Codex, Antigravity (`agy`), or Claude Code for either role. Each run uses the selected workspace and stores handoff files in its `.handoff/<environment>/runs/` directory.
 
 Choose one profile from `environments.json` when starting a run:
 
@@ -78,7 +78,23 @@ Visit `http://127.0.0.1:8765`. The dashboard reads registered runs and older `.h
 
 Use `handoff ui --port 9000` to choose another port for manual startup. The server binds to `127.0.0.1`; opening the page or creating a run from the web form does not happen as part of installation. If automatic startup fails, see `~/.local/state/codex-antigravity/dashboard.log`.
 
-The default is three workers; `--workers` accepts 1–4. For edits to one feature or file set, start with one worker. With multiple workers, the planner assigns separate areas, but the POC does not enforce file ownership or isolate their working trees. `completed` in `state.json` means all workers and final review finished. `completed_with_errors` means review finished but at least one worker failed. `failed` means the coordinator or supervisor failed.
+The default is three workers; `--workers` accepts 1–4. For edits to one feature or file set, start with one worker. By default, each worker runs in a separate Git worktree made from a snapshot of the selected workspace, including uncommitted and untracked files that Git does not ignore. For a directory without Git, the app makes a temporary shadow repository. Workers' commits are merged into an integration worktree in worker-number order. A conflicting worker is skipped and reported; later workers are still considered. The original workspace is not changed until `handoff apply` is run. Use `--in-place` to run all workers directly in the workspace instead.
+
+Worktrees are stored under `~/.local/state/codex-antigravity/worktrees/<run-id>/` by default. A profile can set `worktree_copy` to a list of ignored relative paths needed by workers, and `worktree_setup` to a shell command run in each worktree before work starts. Treat copied secrets and setup commands accordingly. The snapshot does not modify the user's Git index or branch, but adds `.handoff/` to the repository's local Git exclude file. Each environment also sets planning, worker, and review timeouts in seconds.
+
+`completed` in `state.json` means all workers and final review finished without a worker or integration error. It does not certify that the task succeeded. `completed_with_errors` means review finished but a worker failed or an integration conflict occurred. `failed` means planning, integration, or review failed; `cancelled` means a cancellation request stopped the run. Worktrees remain available for inspection after failure or cancellation.
+
+Inspect and apply an isolated run with:
+
+```sh
+handoff status /path/to/run
+handoff diff /path/to/run --stat
+handoff diff /path/to/run --worker 01
+handoff apply /path/to/run --dry-run
+handoff apply /path/to/run
+```
+
+`handoff discard /path/to/run` removes a finished run's worktrees and branches without applying its patch. `handoff cancel /path/to/run` requests cancellation of an active run; active agent process groups are stopped. `apply` cleans up worktrees after a clean application unless `--keep` is specified. A three-way apply can leave conflicts in the user's Git index and records `needs_resolution` in run state. The final patch is retained in the run directory.
 
 For Git projects, add `.handoff/` to that project's `.gitignore` if you do not want run logs to appear as untracked files.
 
@@ -98,11 +114,12 @@ The supervisor writes:
     02/...
   aggregate.json
   resume.jsonl
+  final.patch
   final.txt
 ```
 
-Followers receive `worker.schema.json` through their structured output option and emit JSON events. The supervisor records events as they arrive and reads the final structured result. Failed followers remain in the aggregate with an error; the leader still receives one final resume and can report partial results. The resume prompt contains only the aggregate path, and the leader reads follower details and workspace changes from disk as needed. A small run index is stored at `~/.local/state/codex-antigravity/runs.jsonl` so the dashboard can find runs from different projects.
+Workers receive `worker.schema.json` through their structured output option and emit JSON events. The supervisor records events as they arrive and reads the final structured result. Failed workers remain in the aggregate with an error. The final review is a new read-only lead invocation in the integration worktree, with a local copy of the plan and aggregate for inspection. The event file retains the name `resume.jsonl` for compatibility. A small run index is stored at `~/.local/state/codex-antigravity/runs.jsonl` so the dashboard can find runs from different projects.
 
-This is an external CLI handoff. The supervisor acts as the completion callback for a saved CLI session. The POC does not implement worktree isolation or retries.
+This is an external CLI handoff. It does not yet implement retries or recovery after a supervisor crash. CLI output and error logs are capped at 32 MiB per stream; agent processes have per-step deadlines. The dashboard displays the proposed result but does not provide apply, discard, or cancel controls; use the CLI commands above.
 
 The new three-agent adapters have not been exercised with a fresh model run. Repeated leader context can be expensive, so compare total cost and quality against a single leader run before using this for routine tasks.

@@ -3,6 +3,9 @@
     "leader": "codex",
     "leader_model": "gpt-6-luna",
     "leader_effort": "low",
+    "plan_timeout_seconds": 900,
+    "worker_timeout_seconds": 1800,
+    "review_timeout_seconds": 900,
     "follower": "agy",
     "follower_model": "gemini-3.8-flash-low"
   },
@@ -10,6 +13,9 @@
     "leader": "codex",
     "leader_model": "gpt-6-sol",
     "leader_effort": "medium",
+    "plan_timeout_seconds": 900,
+    "worker_timeout_seconds": 1800,
+    "review_timeout_seconds": 900,
     "follower": "agy",
     "follower_model": "gemini-3.8-flash-low"
   }

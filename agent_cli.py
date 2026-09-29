@@ -6,6 +6,8 @@ from pathlib import Path
 import re
 import subprocess
 
+import process_runner
+
 
 AGENTS = ("codex", "agy", "claude")
 
@@ -63,7 +65,8 @@ def choose(label, options, default):
     return answer
 
 
-def command(agent, model, effort, workspace, prompt, schema, session_id=None, role="leader"):
+def command(agent, model, effort, workspace, prompt, schema, session_id=None, role="leader",
+            add_dirs=()):
     if agent == "codex":
         args = ["codex", "exec", "--skip-git-repo-check", "-C", str(workspace),
                 "-m", model, "--json"]
@@ -103,6 +106,8 @@ def command(agent, model, effort, workspace, prompt, schema, session_id=None, ro
             args += ["--permission-mode", "acceptEdits", "--permission-prompts", "none"]
         else:
             args += ["--permission-mode", "plan", "--permission-prompts", "none"]
+        for directory in add_dirs:
+            args += ["--add-dir", str(directory)]
         if session_id:
             args += ["--resume", session_id]
         return args, None
@@ -143,25 +148,44 @@ def extract(agent, events, schema, require_session=True):
     return session_id, answer
 
 
-def run(agent, model, effort, workspace, prompt, schema, log, session_id=None, role="leader"):
-    args, stdin_text = command(agent, model, effort, workspace, prompt, schema, session_id, role)
-    events = []
-    with log.open("w") as output, (log.parent / (log.stem + ".stderr.txt")).open("w") as error:
-        proc = subprocess.Popen(args, cwd=workspace, stdin=subprocess.PIPE if stdin_text else subprocess.DEVNULL,
-                                stdout=subprocess.PIPE, stderr=error, text=True, bufsize=1)
-        if stdin_text:
-            proc.stdin.write(stdin_text)
-            proc.stdin.close()
-        for line in proc.stdout:
-            output.write(line)
-            output.flush()
-            try:
-                events.append(json.loads(line))
-            except json.JSONDecodeError:
-                pass
-        returncode = proc.wait()
+def run(agent, model, effort, workspace, prompt, schema, log, session_id=None, role="leader",
+        add_dirs=(), timeout=1800, cancel_path=None, metadata=None):
+    args, stdin_text = command(agent, model, effort, workspace, prompt, schema, session_id, role,
+                               add_dirs)
+    session_event = None
+    final_events = []
+
+    def collect(line):
+        nonlocal session_event
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            return
+        if (agent == "codex" and event.get("type") == "thread.started") or (
+                agent == "claude" and event.get("type") == "system"):
+            session_event = event
+        if (agent == "codex" and event.get("type") == "item.completed" and
+                (event.get("item") or {}).get("type") == "agent_message") or (
+                agent == "agy" and event.get("event") == "result") or (
+                agent == "claude" and event.get("type") == "result"):
+            final_events.append(event)
+            if len(final_events) > 16:
+                del final_events[:-16]
+            if metadata is not None and (event.get("event") == "result" or
+                                         event.get("type") == "result"):
+                raw = event.get("result") or {}
+                if not isinstance(raw, dict):
+                    raw = {}
+                metadata["raw_event"] = event
+                metadata["usage"] = raw.get("usage", event.get("usage", {}))
+                metadata["conversation_id"] = raw.get("conversation_id", event.get("session_id"))
+
+    returncode = process_runner.run(args, workspace, stdin_text, log,
+                                    log.parent / (log.stem + ".stderr.txt"), collect,
+                                    timeout, cancel_path)
     if returncode:
         raise RuntimeError(f"{agent} exited {returncode}; see {log} and {log.stem}.stderr.txt")
+    events = ([session_event] if session_event else []) + final_events
     extracted_id, answer = extract(agent, events, schema,
                                    require_session=(role == "leader" and session_id is None))
     return extracted_id or session_id, answer
