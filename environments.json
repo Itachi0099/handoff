@@ -1,0 +1,16 @@
+{
+  "testing": {
+    "leader": "codex",
+    "leader_model": "gpt-6-luna",
+    "leader_effort": "low",
+    "follower": "agy",
+    "follower_model": "gemini-3.8-flash-low"
+  },
+  "live": {
+    "leader": "codex",
+    "leader_model": "gpt-6-sol",
+    "leader_effort": "medium",
+    "follower": "agy",
+    "follower_model": "gemini-3.8-flash-low"
+  }
+}

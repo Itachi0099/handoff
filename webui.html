@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Handoff</title>
+  <style>
+    :root { color-scheme:light; --bg:#f2f0e9; --side:#e7ebe4; --paper:#fffdf8; --ink:#182420; --muted:#56675e; --line:#cbd4ca; --green:#126049; --blue:#28577c; --red:#a53c32; --amber:#916018; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+    button,input,select,textarea { font:inherit; }
+    button { cursor:pointer; }
+    button:disabled { cursor:not-allowed; opacity:.55; }
+    :focus-visible { outline:3px solid var(--blue); outline-offset:2px; }
+    .shell { display:grid; grid-template-columns:330px minmax(0,1fr); min-height:100vh; }
+    aside { background:var(--side); border-right:1px solid var(--line); padding:24px 18px; position:sticky; top:0; height:100vh; overflow:auto; }
+    main { padding:28px clamp(18px,4vw,64px) 70px; min-width:0; }
+    .brand { display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin-bottom:20px; }
+    .brand strong { font:700 27px/1.1 Georgia,serif; letter-spacing:-.04em; }
+    .brand span,.muted { color:var(--muted); }
+    .brand span { font-size:12px; }
+    .primary,.secondary,.text-button { min-height:44px; border-radius:7px; padding:9px 14px; font-weight:650; }
+    .primary { background:var(--green); border:1px solid var(--green); color:white; }
+    .primary:hover { background:#0c4f3b; }
+    .secondary { background:var(--paper); border:1px solid #849c8c; color:var(--ink); }
+    .secondary:hover { background:#f0f5ed; }
+    .text-button { background:transparent; border:1px solid transparent; color:var(--green); padding-inline:8px; text-align:left; }
+    .text-button:hover { text-decoration:underline; }
+    .new-button { width:100%; margin-bottom:18px; }
+    .search,.field { width:100%; border:1px solid #82998b; background:var(--paper); color:var(--ink); border-radius:7px; padding:10px 12px; }
+    .search { margin-bottom:8px; }
+    .workspace-heading { margin:21px 0 7px; color:#344a3d; font-size:12px; font-weight:700; overflow-wrap:anywhere; }
+    .run { display:block; width:100%; border:1px solid transparent; border-radius:8px; text-align:left; background:transparent; padding:11px; color:inherit; margin-bottom:4px; }
+    .run:hover { background:#f4f7f1; }
+    .run.active { background:var(--paper); border-color:#a1b8a7; }
+    .run-title { display:block; font-weight:650; line-height:1.35; margin:6px 0; overflow-wrap:anywhere; }
+    .run-meta,.sub { color:var(--muted); font-size:12px; overflow-wrap:anywhere; }
+    .topline,.section-head,.card-head { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+    .eyebrow { font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:#405b4b; }
+    .pill { display:inline-block; flex:none; border-radius:4px; padding:3px 7px; background:#e2e8df; color:#385143; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.03em; }
+    .pill.completed { background:#dceee4; color:#0e6044; }
+    .pill.failed,.pill.completed_with_errors { background:#f5dfda; color:#94372f; }
+    .pill.planning,.pill.delegated,.pill.workers_running,.pill.resuming,.pill.running,.pill.launching { background:#dfeaf1; color:#1e5279; }
+    .hero { border-bottom:1px solid var(--line); padding-bottom:22px; margin-bottom:24px; }
+    h1 { margin:8px 0 10px; font:700 clamp(29px,3.1vw,43px)/1.13 Georgia,serif; letter-spacing:-.035em; overflow-wrap:anywhere; }
+    h2 { margin:0; font:700 22px/1.2 Georgia,serif; }
+    h3 { margin:0; font-size:16px; line-height:1.3; overflow-wrap:anywhere; }
+    p { margin:0; }
+    .layout { display:grid; grid-template-columns:minmax(330px,1.1fr) minmax(310px,.9fr); gap:20px; align-items:start; }
+    .stack { display:grid; gap:20px; min-width:0; }
+    .panel { background:var(--paper); border:1px solid var(--line); border-radius:9px; padding:20px; min-width:0; }
+    .section-head { margin-bottom:16px; }
+    .sequence { position:relative; display:grid; gap:14px; }
+    .agent-card { position:relative; background:#fff; border:1px solid #bac8ba; border-radius:8px; padding:15px; min-width:0; }
+    .agent-card.lead { border-left:4px solid var(--green); }
+    .agent-card.review { border-left:4px solid #4a6e83; }
+    .agent-card.worker { border-left:4px solid #7f967e; }
+    .agent-card.active { outline:2px solid var(--blue); outline-offset:1px; }
+    .agent-card .role { color:var(--muted); font-size:12px; font-weight:650; margin-bottom:5px; }
+    .agent-card .model { margin-top:6px; color:#384c42; font-size:13px; overflow-wrap:anywhere; }
+    .agent-card .detail { color:var(--muted); margin-top:8px; font-size:12px; overflow-wrap:anywhere; }
+    .agent-card .text-button { margin-top:7px; }
+    .branch { border-left:2px dotted #86a691; margin-left:18px; padding:4px 0 4px 19px; display:grid; gap:12px; }
+    .branch .agent-card:before { content:""; position:absolute; top:28px; left:-21px; width:19px; border-top:2px dotted #86a691; }
+    .connector { height:12px; border-left:2px dotted #86a691; margin-left:18px; }
+    .feed { background:#edf0ea; border:1px solid var(--line); border-radius:7px; max-height:60vh; overflow:auto; }
+    .entry { background:var(--paper); padding:11px 13px; border-bottom:1px solid var(--line); }
+    .entry:last-child { border-bottom:0; }
+    .entry strong { font-size:12px; color:#2b513d; }
+    .entry small { display:block; color:var(--muted); font-size:11px; }
+    .entry pre { margin:3px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace; }
+    .entry.error pre,.error { color:var(--red); }
+    .empty { color:var(--muted); padding:18px; font-size:13px; }
+    .result { white-space:pre-wrap; overflow-wrap:anywhere; }
+    .path { margin-top:16px; color:var(--muted); font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace; overflow-wrap:anywhere; }
+    .form { max-width:850px; display:grid; gap:20px; }
+    .fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+    label { display:block; font-size:13px; font-weight:650; margin-bottom:5px; }
+    textarea.field { min-height:125px; resize:vertical; }
+    .help { color:var(--muted); font-size:12px; margin-top:5px; }
+    .installed { color:var(--muted); font-size:12px; margin-top:9px; }
+    .form-actions { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+    .notice { padding:11px 13px; border:1px solid #c98779; color:#832f28; background:#fff0ec; border-radius:7px; }
+    .live { display:inline-flex; align-items:center; gap:6px; color:var(--muted); font-size:12px; }
+    .live:before { content:""; width:7px; height:7px; border-radius:50%; background:#8b9189; }
+    .live.connected:before { background:#14845a; }
+    @media(max-width:1060px) { .layout { grid-template-columns:1fr; } }
+    @media(max-width:720px) { .shell { display:block; } aside { position:static; height:auto; max-height:38vh; border-right:0; border-bottom:1px solid var(--line); padding:16px; } main { padding:22px 16px 60px; } .fields { grid-template-columns:1fr; } .branch { margin-left:12px; padding-left:15px; } .branch .agent-card:before { left:-17px; width:15px; } .connector { margin-left:12px; } }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside>
+      <div class="brand"><strong>Handoff</strong><span>Local orchestration</span></div>
+      <button id="new" class="primary new-button" type="button">New chat</button>
+      <input id="search" class="search" type="search" placeholder="Find a task or workspace" aria-label="Find a task or workspace">
+      <div id="runs" aria-live="polite"></div>
+    </aside>
+    <main id="main"><div class="empty">Loading runs…</div></main>
+  </div>
+  <script>
+    const runsEl=document.getElementById('runs'), mainEl=document.getElementById('main'), searchEl=document.getElementById('search');
+    let runs=[], selected=null, live=null, scope='plan', view='run', latest=null, options=null, connected=false;
+    const names={codex:'Codex',agy:'Antigravity',claude:'Claude Code'};
+    const el=(tag,cls,text)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=String(text);return node;};
+    const short=value=>(value||'').split('/').filter(Boolean).pop()||value||'';
+    const date=value=>value?new Date(value*1000).toLocaleString():'Time unavailable';
+    const modelText=(agent,model,effort)=>[names[agent]||agent||'Agent',model||'Model pending',effort&&effort!=='default'?effort+' effort':null].filter(Boolean).join(' · ');
+    function badge(status){return el('span','pill '+(status||''),(status||'unknown').replaceAll('_',' '));}
+    async function json(url,init){const response=await fetch(url,{cache:'no-store',...init});const data=await response.json();if(!response.ok)throw Error(data.error||'Request failed: '+response.status);return data;}
+    function renderRuns(){
+      runsEl.replaceChildren();
+      const filter=searchEl.value.toLowerCase();
+      const matches=runs.filter(run=>(run.task+' '+run.workspace+' '+run.id).toLowerCase().includes(filter));
+      if(!matches.length){runsEl.append(el('div','empty',runs.length?'No matching runs':'No chats yet. Start one above.'));return;}
+      const groups=new Map();for(const run of matches){if(!groups.has(run.workspace))groups.set(run.workspace,[]);groups.get(run.workspace).push(run);}
+      for(const [workspace,items] of groups){
+        runsEl.append(el('div','workspace-heading',workspace));
+        for(const run of items){
+          const button=el('button','run'+(view==='run'&&selected===run.id?' active':''));button.type='button';button.onclick=()=>choose(run.id);
+          const top=el('div','topline');top.append(badge(run.status),el('span','eyebrow',run.environment));
+          button.append(top,el('span','run-title',run.task),el('div','run-meta',date(run.started_at)+' · '+(names[run.leader]||run.leader)+' / '+run.worker_count+' workers'));
+          runsEl.append(button);
+        }
+      }
+    }
+    function field(parent,labelText,node,help){const wrap=el('div');const label=el('label','',labelText);label.htmlFor=node.id;wrap.append(label,node);if(help)wrap.append(el('p','help',help));parent.append(wrap);return node;}
+    function select(id){const node=el('select','field');node.id=id;return node;}
+    function fillSelect(node,items,value){node.replaceChildren();for(const [key,label,disabled] of items){const option=el('option','',label);option.value=key;option.disabled=!!disabled;node.append(option);}if(value!==undefined&&[...node.options].some(item=>item.value===value&&!item.disabled))node.value=value;}
+    async function newChat(){
+      view='new';selected=null;latest=null;connected=false;if(live)live.close();live=null;renderRuns();
+      mainEl.replaceChildren();const hero=el('section','hero');hero.append(el('div','eyebrow','New chat'),el('h1','','Set up a handoff'),el('p','muted','The lead agent plans and reviews. Worker agents run assignments in parallel.'));mainEl.append(hero);
+      const form=el('form','form');form.id='new-form';mainEl.append(form);
+      const task=el('textarea','field');task.id='task';task.required=true;task.maxLength=20000;task.placeholder='Describe the task and the result you want';field(form,'Task',task);
+      const project=el('section','panel'),projectFields=el('div','fields');project.append(el('div','section-head'));project.firstChild.append(el('h2','','Run settings'));project.append(projectFields);form.append(project);
+      const workspace=el('input','field');workspace.id='workspace';workspace.required=true;workspace.placeholder='/absolute/path/to/project';field(projectFields,'Workspace directory',workspace,'Run files are saved under this directory in .handoff/<environment>/runs/.');
+      const suggestions=el('datalist');suggestions.id='workspace-list';project.append(suggestions);workspace.setAttribute('list','workspace-list');
+      const env=select('environment');field(projectFields,'Environment',env);
+      const workers=select('workers');fillSelect(workers,[[1,'1 worker'],[2,'2 workers'],[3,'3 workers'],[4,'4 workers']],3);field(projectFields,'Parallel workers',workers);
+      const leadPanel=el('section','panel'),leadFields=el('div','fields');leadPanel.append(el('div','section-head'));leadPanel.firstChild.append(el('h2','','Lead agent'));leadPanel.append(leadFields);form.append(leadPanel);
+      const leader=select('leader');field(leadFields,'Agent',leader,'Plans assignments, then reviews all workers once.');
+      const leaderModel=el('input','field');leaderModel.id='leader-model';leaderModel.required=true;leaderModel.setAttribute('list','leader-models');field(leadFields,'Model',leaderModel,'Pick a discovered model or enter a model ID.');const leadList=el('datalist');leadList.id='leader-models';leadPanel.append(leadList);
+      const leaderEffort=select('leader-effort');field(leadFields,'Reasoning effort',leaderEffort);
+      const workerPanel=el('section','panel'),workerFields=el('div','fields');workerPanel.append(el('div','section-head'));workerPanel.firstChild.append(el('h2','','Worker agents'));workerPanel.append(workerFields);form.append(workerPanel);
+      const follower=select('follower');field(workerFields,'Agent',follower,'Every parallel worker uses this agent and model.');
+      const followerModel=el('input','field');followerModel.id='follower-model';followerModel.required=true;followerModel.setAttribute('list','follower-models');field(workerFields,'Model',followerModel,'Pick a discovered model or enter a model ID.');const workerList=el('datalist');workerList.id='follower-models';workerPanel.append(workerList);
+      const followerEffort=select('follower-effort');field(workerFields,'Reasoning effort',followerEffort);
+      const installed=el('p','installed');workerPanel.append(installed);
+      const actions=el('div','form-actions'),submit=el('button','primary','Start handoff'),cancel=el('button','secondary','Cancel'),message=el('div');submit.type='submit';cancel.type='button';cancel.onclick=()=>runs.length?choose(runs[0].id):renderWelcome();actions.append(submit,cancel);form.append(actions,message);
+      try{options=await json('/api/options');}catch(error){message.replaceChildren(el('p','notice',error.message));submit.disabled=true;return;}
+      const envNames=Object.keys(options.environments);fillSelect(env,envNames.map(name=>[name,name]),envNames.includes('testing')?'testing':envNames[0]);
+      const agentItems=Object.entries(options.agents).map(([id,info])=>[id,(names[id]||id)+(info.installed?'':' (not installed)'),!info.installed]);
+      installed.textContent=Object.entries(options.agents).map(([id,info])=>(names[id]||id)+': '+(info.installed?'installed':'not installed')).join(' · ');
+      fillSelect(leader,agentItems);fillSelect(follower,agentItems);
+      for(const path of options.workspaces){const option=el('option');option.value=path;suggestions.append(option);}
+      workspace.value=options.workspaces[0]||options.default_workspace||'';
+      async function loadModels(role,agent,model,effort,list,preferred){
+        const requested=agent.value;model.value=preferred||'';list.replaceChildren();fillSelect(effort,[['default','CLI default effort']],'default');
+        try{const data=await json('/api/models?agent='+encodeURIComponent(requested)+'&model='+encodeURIComponent(model.value));if(agent.value!==requested)return;
+          for(const [id,name] of data.models){const item=el('option');item.value=id;item.label=name;list.append(item);}if(!model.value&&data.models.length)model.value=data.models[0][0];
+          const profile=options.environments[env.value];
+          fillSelect(effort,[['default','CLI default effort'],...(data.efforts||[]).map(level=>[level,level])],profile[role]===requested?profile[role+'_effort']||'default':'default');
+          if(data.error)message.replaceChildren(el('p','notice',data.error+'; you can enter a model ID.'));
+        }catch(error){message.replaceChildren(el('p','notice',error.message));}
+      }
+      async function useProfile(){const profile=options.environments[env.value];const available=Object.keys(options.agents).filter(agent=>options.agents[agent].installed);
+        leader.value=options.agents[profile.leader]?.installed?profile.leader:available[0]||'';
+        follower.value=options.agents[profile.follower]?.installed?profile.follower:available[0]||'';
+        if(!available.length){message.replaceChildren(el('p','notice','Install Codex, Antigravity, or Claude Code to start a handoff.'));submit.disabled=true;return;}
+        await Promise.all([loadModels('leader',leader,leaderModel,leaderEffort,leadList,leader.value===profile.leader?profile.leader_model:''),loadModels('follower',follower,followerModel,followerEffort,workerList,follower.value===profile.follower?profile.follower_model:'')]);
+      }
+      env.onchange=useProfile;
+      leader.onchange=()=>loadModels('leader',leader,leaderModel,leaderEffort,leadList,'');
+      follower.onchange=()=>loadModels('follower',follower,followerModel,followerEffort,workerList,'');
+      leaderModel.onchange=()=>loadModels('leader',leader,leaderModel,leaderEffort,leadList,leaderModel.value);
+      followerModel.onchange=()=>loadModels('follower',follower,followerModel,followerEffort,workerList,followerModel.value);
+      await useProfile();task.focus();
+      form.onsubmit=async event=>{event.preventDefault();message.replaceChildren();submit.disabled=true;submit.textContent='Starting…';
+        const body={task:task.value,workspace:workspace.value,environment:env.value,workers:Number(workers.value),leader:leader.value,leader_model:leaderModel.value,leader_effort:leaderEffort.value,follower:follower.value,follower_model:followerModel.value,follower_effort:followerEffort.value};
+        try{const created=await json('/api/runs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});await refresh();await choose(created.id);}
+        catch(error){message.replaceChildren(el('p','notice',error.message));submit.disabled=false;submit.textContent='Start handoff';}
+      };
+    }
+    function activityRow(event){const row=el('div','entry '+event.kind);if(event.title)row.append(el('strong','',event.title));row.append(el('small','',event.state||event.kind),el('pre','',event.text||''));return row;}
+    function agentCard({role,title,status,agent,model,effort,stage,detail,meta}){
+      const card=el('article','agent-card '+role+(scope===stage?' active':''));
+      const head=el('div','card-head'),titleWrap=el('div');titleWrap.append(el('div','role',role==='worker'?'Worker '+stage.split(':')[1]:role==='review'?'Lead agent · review':'Lead agent · research and plan'),el('h3','',title));head.append(titleWrap,badge(status));card.append(head,el('p','model',modelText(agent,model,effort)));
+      if(detail)card.append(el('p','detail',detail));
+      if(meta)card.append(el('p','detail',meta));
+      const action=el('button','text-button','View agent activity');action.type='button';action.setAttribute('aria-label','View activity for '+title);action.onclick=()=>{scope=stage;render(latest);document.getElementById('activity')?.scrollIntoView({behavior:'smooth',block:'start'});};card.append(action);return card;
+    }
+    function render(data){
+      if(view!=='run'||selected!==data.id)return;latest=data;mainEl.replaceChildren();const state=data.state;
+      const leader=state.leader||'codex',leadModel=state.leader_model||state.coordinator_model,leadEffort=state.leader_effort||state.coordinator_effort;
+      const hero=el('section','hero'),top=el('div','topline');top.append(el('div','eyebrow',short(state.workspace)+' / '+state.environment),badge(state.status));
+      hero.append(top,el('h1','',state.task),el('p','sub',data.id+' · '+date(state.started_at)+' · '+state.workspace));mainEl.append(hero);
+      const layout=el('div','layout'),left=el('div','stack'),right=el('div','stack');
+      const sequence=el('section','panel');const seqHead=el('div','section-head');seqHead.append(el('h2','','Sequence'),el('span','eyebrow',data.workers.length+' workers'));sequence.append(seqHead);
+      const flow=el('div','sequence');flow.append(agentCard({role:'lead',title:'Research and plan',status:data.plan?'completed':state.status==='planning'?'planning':state.status==='launching'?'launching':'pending',agent:leader,model:leadModel,effort:leadEffort,stage:'plan',detail:state.leader_session_id||state.thread_id||'Session starting'}));
+      if(data.workers.length){const branch=el('div','branch');for(const worker of data.workers){const result=worker.result||{},usage=result.usage||{};const tokens=usage.total_tokens||((usage.input_tokens||0)+(usage.output_tokens||0));
+        branch.append(agentCard({role:'worker',title:worker.title||'Assignment '+worker.id,status:worker.status,agent:worker.agent,model:worker.model,effort:worker.effort,stage:'worker:'+worker.id,detail:result.error||result.result?.summary||worker.criterion||'Waiting for assignment',meta:[result.conversation_id?short(result.conversation_id):null,tokens?tokens.toLocaleString()+' tokens':null,result.finished_at?date(result.finished_at):null].filter(Boolean).join(' · ')}));}flow.append(branch);}
+      else if(state.worker_count)flow.append(el('p','empty',state.worker_count+' worker assignments will appear after planning.'));
+      flow.append(el('div','connector'),agentCard({role:'review',title:'Review and synthesis',status:data.final?'completed':state.status==='resuming'?'resuming':'pending',agent:leader,model:leadModel,effort:leadEffort,stage:'resume',detail:'One review after all workers finish'}));sequence.append(flow);left.append(sequence);
+      const summary=el('section','panel');const sumHead=el('div','section-head');sumHead.append(el('h2','','Summary'));summary.append(sumHead);
+      summary.append(el('p','result'+(state.error?' error':''),data.final||state.error||'The lead agent’s final review will appear here.'));right.append(summary);
+      const activity=el('section','panel');activity.id='activity';const activityHead=el('div','section-head'),selectedWorker=data.workers.find(worker=>scope==='worker:'+worker.id);
+      const scopeName=scope==='plan'?'Research and plan':scope==='resume'?'Review and synthesis':selectedWorker?'Worker '+selectedWorker.id+' · '+selectedWorker.title:'Research and plan';
+      activityHead.append(el('h2','','Agent activity'),el('span','live'+(connected?' connected':''),connected?'Live':'Connecting'));activity.append(activityHead,el('p','sub',scopeName+' · '+(scope.startsWith('worker:')?modelText(selectedWorker?.agent,selectedWorker?.model,selectedWorker?.effort):modelText(leader,leadModel,leadEffort))));
+      const feed=el('div','feed');feed.style.marginTop='13px';const rows=data.activity.filter(event=>event.stage===scope);if(rows.length)for(const event of rows)feed.append(activityRow(event));else feed.append(el('div','empty','No activity recorded for this agent yet.'));activity.append(feed);right.append(activity);
+      layout.append(left,right);mainEl.append(layout,el('p','path',data.path));feed.scrollTop=feed.scrollHeight;
+    }
+    async function choose(id){
+      view='run';selected=id;scope='plan';connected=false;if(live)live.close();live=null;renderRuns();mainEl.replaceChildren(el('div','empty','Loading chat…'));
+      try{const data=await json('/api/runs/'+encodeURIComponent(id));if(id!==selected||view!=='run')return;render(data);}
+      catch(error){mainEl.replaceChildren(el('div','notice',error.message));return;}
+      live=new EventSource('/api/runs/'+encodeURIComponent(id)+'/stream');
+      live.addEventListener('open',()=>{if(id===selected){connected=true;if(latest)render(latest);}});
+      live.addEventListener('snapshot',event=>{if(id!==selected||view!=='run')return;const data=JSON.parse(event.data);render(data);const row=runs.find(item=>item.id===id);if(row){row.status=data.state.status;row.worker_count=data.state.worker_count;renderRuns();}});
+      live.addEventListener('error',()=>{if(id===selected){connected=false;if(latest)render(latest);}});
+    }
+    function renderWelcome(){view='welcome';selected=null;if(live)live.close();live=null;renderRuns();mainEl.replaceChildren(el('section','hero'));mainEl.firstChild.append(el('h1','','No chats yet'),el('p','muted','Start a handoff to plan work, run parallel agents, and follow their activity here.'));const start=el('button','primary','New chat');start.onclick=newChat;mainEl.append(start);}
+    async function refresh(){try{runs=await json('/api/runs');renderRuns();if(!selected&&view==='run'){if(runs.length)choose(runs[0].id);else renderWelcome();}}catch(error){runsEl.replaceChildren(el('div','notice',error.message));}}
+    document.getElementById('new').onclick=newChat;searchEl.oninput=renderRuns;refresh();setInterval(refresh,5000);
+  </script>
+</body>
+</html>

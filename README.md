@@ -1,0 +1,108 @@
+# CLI agent handoff
+
+The leader makes one plan with independent assignments and exits. A detached Python supervisor launches 1–4 follower CLI processes, waits for all of them locally, writes an aggregate, and resumes the saved leader session exactly once. No leader model request runs while followers are active. Choose Codex, Antigravity (`agy`), or Claude Code for either role. Each run uses the selected workspace and stores handoff files in its `.handoff/<environment>/runs/` directory.
+
+Choose one profile from `environments.json` when starting a run:
+
+| Environment | Default leader | Default followers |
+| --- | --- | --- |
+| `testing` | GPT-6 Luna, low effort | Gemini 3.8 Flash, low |
+| `live` | GPT-6 Sol, medium effort | Gemini 3.8 Flash, low |
+
+Prerequisites: authenticated CLIs for the agents you choose on `PATH`, with access to their selected models. Antigravity followers use `--mode accept-edits --sandbox --dangerously-skip-permissions`. Codex followers use its `workspace-write` sandbox with approval prompts disabled. Claude followers use `acceptEdits` with permission prompts denied; tool calls that need approval may fail. These modes do not guarantee a whole-process workspace jail, so use trusted tasks and review your agent settings.
+
+## Use from any directory
+
+`~/.ezsh/codex-antigravity` is a symlink to this project. `~/.ezsh/load.sh` sources `ezsh-handoff.sh` through that link, defining the `handoff` shell function. Open a new zsh session or reload it once with `source ~/.ezsh/load.sh`.
+
+Run `handoff` with no arguments for guided setup. It shows which of Codex, Antigravity, and Claude Code are installed; asks for an environment, lead agent, worker agent, their models and reasoning effort, the number of parallel workers (1–4), and the task; then shows a summary before starting. Gum provides the menus when installed. Without Gum, the same flow uses numbered terminal prompts. Escape, `q` in the numbered prompts, or declining the final summary exits without starting a run. The no-argument wizard needs an interactive terminal and uses the current directory as its workspace.
+
+```sh
+cd /path/to/your/project
+handoff
+```
+
+Change to the project you want the agents to work on, choose an environment, and give the full task in quotes. `start` begins orchestration immediately and prints an absolute run directory after the coordinator has planned the work:
+
+```sh
+cd /path/to/your/project
+handoff start "Find the squares of 7 and 11. Assign one number to each worker and combine the answers." --env testing --workers 2
+```
+
+For live work:
+
+```sh
+handoff start "Your task here" --env live --workers 3
+```
+
+Choose agents and models interactively before the run starts:
+
+```sh
+handoff start "Your task here" --env testing --workers 2 --select
+```
+
+Or specify them directly:
+
+```sh
+handoff start "Your task here" --env testing --workers 2 \
+  --lead claude --lead-model opus \
+  --worker-agent codex --worker-model gpt-6-luna --worker-effort low
+```
+
+`--lead`/`--leader` and `--worker-agent`/`--follower` are interchangeable spellings. `--parallel` is an alias for `--workers`. The model and effort flags have corresponding lead/leader and worker/follower aliases. Effort flags override each CLI's reasoning effort when supported; `default` uses the CLI default. If omitted for a custom agent, that CLI chooses its default. Omitted agents and models use the environment profile. Changing an agent usually requires selecting its model. Inspect available choices without starting a run:
+
+```sh
+handoff models codex
+handoff models agy
+handoff models claude
+```
+
+The picker reads Antigravity's live `agy models` output and Codex's own local model cache. Claude Code has no noninteractive model listing command; the picker reads aliases from `claude --help` and accepts a full model ID typed manually. Available models may vary by account and change over time.
+
+You can also target another project without changing directories: `handoff start "Your task" --env testing --workspace /path/to/project`.
+
+Use the printed path to check progress and read the final answer. Replace `RUN_ID` below with the ID printed by `start`:
+
+```sh
+handoff status /path/to/your/project/.handoff/testing/runs/RUN_ID
+cat /path/to/your/project/.handoff/testing/runs/RUN_ID/final.txt
+```
+
+`handoff start` launches the local dashboard on port 8765 if it is not already running. You can also start it separately from any directory:
+
+```sh
+handoff ui
+```
+
+Visit `http://127.0.0.1:8765`. The dashboard reads registered runs and older `.handoff` runs under `~/Workspace` (up to two project folders deep). Select **New chat** to choose a workspace, environment, lead and worker agents, their models and efforts, and 1–4 parallel workers. The form shows installed CLIs and discovers models through each CLI; it also accepts a model ID typed directly. **Start handoff** launches the same `handoff start` flow as the terminal and immediately creates a run in the selected workspace. The sequence shows the lead planning step, separate worker tiles, and the lead review. Each tile opens activity scoped to that agent. The dashboard receives file changes over a live event stream, and the chat list refreshes every five seconds.
+
+Use `handoff ui --port 9000` to choose another port for manual startup. The server binds to `127.0.0.1`; opening the page or creating a run from the web form does not happen as part of installation. If automatic startup fails, see `~/.local/state/codex-antigravity/dashboard.log`.
+
+The default is three workers; `--workers` accepts 1–4. For edits to one feature or file set, start with one worker. With multiple workers, the planner assigns separate areas, but the POC does not enforce file ownership or isolate their working trees. `completed` in `state.json` means all workers and final review finished. `completed_with_errors` means review finished but at least one worker failed. `failed` means the coordinator or supervisor failed.
+
+For Git projects, add `.handoff/` to that project's `.gitignore` if you do not want run logs to appear as untracked files.
+
+The supervisor writes:
+
+```text
+<project>/.handoff/<environment>/runs/<run-id>/
+  state.json
+  plan.json
+  plan.jsonl
+  workers/
+    01/prompt.txt
+    01/events.jsonl
+    01/raw.json
+    01/result.json
+    01/events.stderr.txt
+    02/...
+  aggregate.json
+  resume.jsonl
+  final.txt
+```
+
+Followers receive `worker.schema.json` through their structured output option and emit JSON events. The supervisor records events as they arrive and reads the final structured result. Failed followers remain in the aggregate with an error; the leader still receives one final resume and can report partial results. The resume prompt contains only the aggregate path, and the leader reads follower details and workspace changes from disk as needed. A small run index is stored at `~/.local/state/codex-antigravity/runs.jsonl` so the dashboard can find runs from different projects.
+
+This is an external CLI handoff. The supervisor acts as the completion callback for a saved CLI session. The POC does not implement worktree isolation or retries.
+
+The new three-agent adapters have not been exercised with a fresh model run. Repeated leader context can be expensive, so compare total cost and quality against a single leader run before using this for routine tasks.

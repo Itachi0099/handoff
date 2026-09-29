@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "properties": {
+    "workers": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": {"type": "string"},
+          "worker_prompt": {"type": "string"},
+          "success_criterion": {"type": "string"}
+        },
+        "required": ["title", "worker_prompt", "success_criterion"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["workers"],
+  "additionalProperties": false
+}
