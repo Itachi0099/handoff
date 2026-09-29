@@ -1,0 +1,591 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Handoff</title>
+  <style>
+    :root { color-scheme:light; --bg:#f2f0e9; --side:#e7ebe4; --paper:#fffdf8; --ink:#182420; --muted:#56675e; --line:#cbd4ca; --green:#126049; --blue:#28577c; --red:#a53c32; --amber:#916018; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+    button,input,select,textarea { font:inherit; }
+    button { cursor:pointer; }
+    button:disabled { cursor:not-allowed; opacity:.55; }
+    :focus-visible { outline:3px solid var(--blue); outline-offset:2px; }
+    .shell { display:grid; grid-template-columns:260px minmax(0,1fr); min-height:100vh; }
+    aside { background:var(--side); border-right:1px solid var(--line); padding:24px 18px; position:sticky; top:0; height:100vh; overflow:auto; }
+    main { padding:28px clamp(18px,4vw,64px) 70px; min-width:0; }
+    .brand { display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin-bottom:20px; }
+    .brand strong { font:700 27px/1.1 Georgia,serif; letter-spacing:-.04em; }
+    .brand span,.muted { color:var(--muted); }
+    .brand span { font-size:12px; }
+    .primary,.secondary,.text-button { min-height:44px; border-radius:7px; padding:9px 14px; font-weight:650; }
+    .primary { background:var(--green); border:1px solid var(--green); color:white; }
+    .primary:hover { background:#0c4f3b; }
+    .secondary { background:var(--paper); border:1px solid #849c8c; color:var(--ink); }
+    .secondary:hover { background:#f0f5ed; }
+    .text-button { background:transparent; border:1px solid transparent; color:var(--green); padding-inline:8px; text-align:left; }
+    .text-button:hover { text-decoration:underline; }
+    .new-button { width:100%; margin-bottom:18px; }
+    .search,.field { width:100%; border:1px solid #82998b; background:var(--paper); color:var(--ink); border-radius:7px; padding:10px 12px; }
+    .field { min-height:44px; }
+    select.field { padding-right:34px; cursor:pointer; }
+    .agent-select,.model-control { position:relative; min-width:0; }
+    .agent-select .field { padding-left:45px; }
+    .agent-select-icon { position:absolute; z-index:1; left:12px; top:22px; width:22px; height:22px; object-fit:contain; transform:translateY(-50%); pointer-events:none; }
+    .agent-select-icon[hidden] { display:none; }
+    .agent-account { margin-top:7px; color:var(--muted); font-size:12px; overflow-wrap:anywhere; }
+    .agent-account strong { color:var(--ink); font-weight:650; }
+    .model-control .field { padding-right:46px; }
+    .model-toggle { position:absolute; right:1px; top:1px; bottom:1px; width:42px; border:0; border-left:1px solid var(--line); border-radius:0 6px 6px 0; background:#f2f5ef; color:#345844; }
+    .model-toggle:hover { background:#e5eee4; }
+    .model-toggle:after { content:""; display:inline-block; width:7px; height:7px; border-right:2px solid currentColor; border-bottom:2px solid currentColor; transform:rotate(45deg) translate(-2px,-2px); }
+    .model-options { position:absolute; z-index:10; top:calc(100% + 5px); left:0; right:0; max-height:260px; overflow:auto; border:1px solid #849b8b; border-radius:7px; background:var(--paper); box-shadow:0 12px 26px #18242026; }
+    .model-options[hidden] { display:none; }
+    .model-option { display:block; width:100%; padding:9px 12px; border:0; border-bottom:1px solid #e6ebe4; background:transparent; color:var(--ink); text-align:left; }
+    .model-option:last-child { border-bottom:0; }
+    .model-option:hover,.model-option.active { background:#e8f1e8; }
+    .model-option strong,.model-option small { display:block; overflow-wrap:anywhere; }
+    .model-option strong { font-size:13px; }
+    .model-option small { color:var(--muted); font-size:11px; }
+    .model-empty { padding:11px 12px; color:var(--muted); font-size:12px; }
+    .search { margin-bottom:8px; }
+    .workspace-heading { margin:21px 0 7px; color:#344a3d; font-size:12px; font-weight:700; overflow-wrap:anywhere; cursor:default; }
+    .run { display:block; width:100%; border:1px solid transparent; border-radius:8px; text-align:left; background:transparent; padding:11px; color:inherit; margin-bottom:4px; }
+    .run:hover { background:#f4f7f1; }
+    .run.active { background:var(--paper); border-color:#a1b8a7; }
+    .run-title { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-weight:650; line-height:1.35; margin:6px 0; overflow-wrap:anywhere; }
+    .run-meta,.sub { color:var(--muted); font-size:12px; overflow-wrap:anywhere; }
+    .topline,.section-head,.card-head { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+    .eyebrow { font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:#405b4b; }
+    .pill { display:inline-block; flex:none; border-radius:4px; padding:3px 7px; background:#e2e8df; color:#385143; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.03em; }
+    .pill.completed { background:#dceee4; color:#0e6044; }
+    .pill.failed,.pill.completed_with_errors { background:#f5dfda; color:#94372f; }
+    .pill.planning,.pill.delegated,.pill.workers_running,.pill.resuming,.pill.running,.pill.launching { background:#dfeaf1; color:#1e5279; }
+    .hero { border-bottom:1px solid var(--line); padding-bottom:20px; margin-bottom:22px; }
+    h1 { margin:8px 0 10px; font:700 clamp(24px,2.6vw,36px)/1.15 Georgia,serif; letter-spacing:-.03em; overflow-wrap:anywhere; }
+    .task-heading { margin:8px 0 8px; font:600 clamp(22px,2.3vw,28px)/1.25 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; letter-spacing:-.02em; max-width:68ch; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
+    .task-disclosure { margin-top:8px; }
+    .task-disclosure-btn { font-size:13px; color:var(--green); cursor:pointer; font-weight:600; user-select:none; }
+    .task-disclosure-btn:hover { text-decoration:underline; }
+    .task-full-body { margin-top:8px; padding:12px 14px; background:var(--paper); border:1px solid var(--line); border-radius:7px; font-size:14px; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; max-width:72ch; }
+    h2 { margin:0; font:700 21px/1.2 Georgia,serif; }
+    h3 { margin:0; font-size:15px; font-weight:600; line-height:1.3; overflow-wrap:anywhere; }
+    p { margin:0; }
+    .layout { display:grid; grid-template-columns:minmax(0,clamp(280px,var(--left-width,50%),calc(100% - 300px))) 20px minmax(0,1fr); align-items:start; }
+    .stack { display:grid; gap:20px; min-width:0; }
+    .splitter { align-self:stretch; min-height:100%; position:relative; cursor:col-resize; touch-action:none; }
+    .splitter:before { content:""; position:absolute; top:0; bottom:0; left:9px; width:2px; background:var(--line); }
+    .splitter:after { content:""; position:absolute; top:50%; left:5px; width:10px; height:38px; transform:translateY(-50%); border:1px solid #849c8c; border-radius:5px; background:var(--paper); }
+    .splitter:hover:before,.splitter:focus-visible:before,.splitter.dragging:before { background:var(--green); }
+    .splitter:focus-visible { outline-offset:-2px; }
+    .panel { background:var(--paper); border:1px solid var(--line); border-radius:9px; padding:18px; min-width:0; }
+    .section-head { margin-bottom:14px; }
+    .sequence { position:relative; display:grid; gap:8px; }
+    .agent-card { position:relative; background:#fff; border:1px solid #bac8ba; border-radius:8px; padding:11px 14px; min-width:0; cursor:pointer; }
+    .agent-card.lead { border-left:4px solid var(--green); }
+    .agent-card.review { border-left:4px solid #4a6e83; }
+    .agent-card.worker { border-left:4px solid #7f967e; }
+    .agent-card.active { outline:2px solid var(--blue); outline-offset:1px; }
+    .agent-card .role { color:var(--muted); font-size:12px; font-weight:650; margin-bottom:4px; }
+    .agent-model { display:flex; align-items:center; gap:7px; flex-wrap:wrap; margin-top:6px; }
+    .agent-chip { display:inline-flex; align-items:center; gap:5px; padding:2px 6px 2px 3px; border:1px solid var(--line); border-radius:5px; background:#f4f7f1; font-size:12px; font-weight:650; }
+    .agent-chip img { width:20px; height:20px; object-fit:contain; }
+    .model-id { color:#384c42; font-size:13px; overflow-wrap:anywhere; }
+    .agent-card .detail { color:var(--muted); margin-top:6px; font-size:12px; overflow-wrap:anywhere; }
+    .card-action { display:flex; justify-content:flex-end; margin-top:6px; }
+    .activity-link { background:transparent; border:0; color:var(--muted); font-size:12px; font-weight:600; padding:2px 4px; cursor:pointer; }
+    .activity-link:hover { color:var(--green); text-decoration:underline; }
+    .branch { margin:0; padding:0; display:grid; gap:8px; }
+    .connector { height:8px; border-left:2px dotted #86a691; margin-left:20px; }
+    .stage-status { display:inline-flex; align-items:center; gap:4px; font-size:12px; font-weight:600; }
+    .stage-status.completed { color:var(--green); }
+    .stage-status.failed,.stage-status.completed_with_errors,.stage-status.error { color:#fff; background:var(--red); padding:2px 7px; border-radius:4px; font-weight:700; }
+    .stage-status.planning,.stage-status.running,.stage-status.launching,.stage-status.resuming,.stage-status.workers_running { color:var(--blue); }
+    .stage-status.pending { color:var(--muted); }
+    .stage-status .status-icon { font-weight:700; }
+    .summary-table { width:100%; border-collapse:collapse; font-size:13px; margin-bottom:14px; }
+    .summary-table th { text-align:left; padding:6px 10px; border-bottom:2px solid var(--line); color:var(--muted); font-weight:650; font-size:11px; text-transform:uppercase; letter-spacing:.05em; }
+    .summary-table td { padding:7px 10px; border-bottom:1px solid #e3e8e1; vertical-align:middle; overflow-wrap:anywhere; }
+    .summary-table tr:last-child td { border-bottom:0; }
+    .summary-table code { background:#edf2eb; padding:2px 6px; border-radius:4px; font-size:12px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; overflow-wrap:anywhere; }
+    .result-details { margin-top:16px; border-top:1px solid var(--line); padding-top:13px; }
+    .result-details h3 { margin-bottom:8px; }
+    .result-details dl { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:5px 12px; margin:0; font-size:13px; }
+    .result-details dt { color:var(--muted); }
+    .result-details dd { margin:0; overflow-wrap:anywhere; }
+    .result-details .result-group { margin-top:12px; }
+    .result-details .result-group:first-of-type { margin-top:0; }
+    .raw-disclosure { margin-top:14px; border-top:1px solid var(--line); padding-top:10px; }
+    .raw-disclosure summary { font-size:12px; font-weight:650; color:var(--muted); cursor:pointer; user-select:none; }
+    .raw-disclosure summary:hover { color:var(--ink); }
+    .raw-actions { display:flex; justify-content:flex-end; margin:8px 0; }
+    .raw-pre { margin:0; padding:10px; background:#edf0ea; border-radius:6px; font:11px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace; white-space:pre-wrap; overflow-wrap:anywhere; max-height:220px; overflow:auto; }
+    .feed { background:#edf0ea; border:1px solid var(--line); border-radius:7px; max-height:60vh; overflow:auto; }
+    .entry { background:var(--paper); padding:10px 12px; border-bottom:1px solid var(--line); }
+    .entry:last-child { border-bottom:0; }
+    .entry strong { font-size:12px; color:#2b513d; }
+    .entry small { display:block; color:var(--muted); font-size:11px; }
+    .entry pre { margin:3px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace; }
+    .entry.error pre,.error { color:var(--red); }
+    .readable-head { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:3px; }
+    .readable-title { font-size:13px; color:#213b2c; font-weight:650; }
+    .state-tag { font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; padding:1px 5px; border-radius:3px; background:#e2e8df; color:#385143; }
+    .readable-text { font-size:12px; color:var(--muted); white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.4; }
+    .activity-controls { display:flex; align-items:center; gap:10px; }
+    .raw-toggle-btn { min-height:28px; padding:3px 10px; font-size:12px; }
+    .empty { color:var(--muted); padding:18px; font-size:13px; }
+    .result { white-space:pre-wrap; overflow-wrap:anywhere; }
+    .result-preview { margin-top:14px; }
+    .path { margin-top:16px; color:var(--muted); font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace; overflow-wrap:anywhere; }
+    .form { display:grid; gap:20px; }
+    .control-group-head { margin:16px 0 8px; }
+    .control-group-head h3 { margin:0; font-size:14px; font-weight:700; color:#344a3d; }
+    .control-row { display:grid; grid-template-columns:1fr 1.6fr 1fr; gap:12px; align-items:start; margin-bottom:14px; }
+    .worker-section-head { display:flex; justify-content:space-between; align-items:center; margin:16px 0 8px; }
+    .worker-section-head h3 { margin:0; font-size:14px; font-weight:700; color:#344a3d; }
+    .worker-count-control { display:flex; align-items:center; gap:8px; }
+    .worker-count-control label { margin:0; font-size:12px; font-weight:650; color:var(--muted); }
+    .worker-count-control select { min-height:36px; padding:4px 28px 4px 10px; font-size:13px; }
+    .advanced-section { margin-top:16px; border-top:1px solid var(--line); padding-top:12px; }
+    .advanced-summary { font-size:13px; font-weight:650; color:var(--muted); cursor:pointer; user-select:none; }
+    .advanced-summary:hover { color:var(--ink); }
+    .advanced-fields { margin-top:12px; }
+    label { display:block; font-size:13px; font-weight:650; margin-bottom:5px; }
+    textarea.field { min-height:125px; resize:vertical; }
+    .help { color:var(--muted); font-size:12px; margin-top:5px; }
+    .installed { color:var(--muted); font-size:12px; margin-top:9px; }
+    .form-actions { display:flex; justify-content:flex-end; align-items:center; gap:12px; flex-wrap:wrap; position:sticky; bottom:0; z-index:2; padding:12px 0; background:var(--bg); }
+    .notice { padding:11px 13px; border:1px solid #c98779; color:#832f28; background:#fff0ec; border-radius:7px; }
+    .live { display:inline-flex; align-items:center; gap:6px; color:var(--muted); font-size:12px; }
+    .live:before { content:""; width:7px; height:7px; border-radius:50%; background:#8b9189; }
+    .live.connected:before { background:#14845a; }
+    @media(max-width:1060px) { .layout { grid-template-columns:minmax(0,1fr); gap:20px; } .splitter { display:none; } }
+    @media(max-width:720px) {
+      .shell { display:block; }
+      aside { position:static; height:auto; max-height:38vh; border-right:0; border-bottom:1px solid var(--line); padding:16px; }
+      main { padding:22px 16px 60px; }
+      .control-row { grid-template-columns:1fr; }
+      .worker-section-head { flex-direction:column; align-items:flex-start; gap:8px; }
+      .connector { margin-left:12px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside>
+      <div class="brand"><strong>Handoff</strong><span>Local orchestration</span></div>
+      <button id="new" class="primary new-button" type="button">New chat</button>
+      <input id="search" class="search" type="search" placeholder="Find a task or workspace" aria-label="Find a task or workspace">
+      <div id="runs" aria-live="polite"></div>
+    </aside>
+    <main id="main"><div class="empty">Loading runs…</div></main>
+  </div>
+  <script>
+    const runsEl=document.getElementById('runs'), mainEl=document.getElementById('main'), searchEl=document.getElementById('search');
+    let runs=[], selected=null, live=null, scope='plan', view='run', latest=null, options=null, connected=false, rawActivity=false;
+    const splitKey='handoff-run-split';
+    let splitWidth=Number(localStorage.getItem(splitKey))||50;
+    function setSplit(layout,value){
+      const width=layout.getBoundingClientRect().width;
+      if(!width)return;
+      const min=Math.max(25,280/width*100),max=Math.min(75,(width-300)/width*100);
+      splitWidth=Math.min(max,Math.max(min,value));
+      layout.style.setProperty('--left-width',splitWidth+'%');
+      const splitter=layout.querySelector('.splitter');
+      splitter.setAttribute('aria-valuemin',String(Math.round(min)));
+      splitter.setAttribute('aria-valuemax',String(Math.round(max)));
+      splitter.setAttribute('aria-valuenow',String(Math.round(splitWidth)));
+      localStorage.setItem(splitKey,String(splitWidth));
+    }
+    function splitterFor(layout){
+      const splitter=el('div','splitter');
+      splitter.setAttribute('role','separator');
+      splitter.setAttribute('aria-label','Resize Sequence and Summary against Agent activity');
+      splitter.setAttribute('aria-orientation','vertical');
+      splitter.tabIndex=0;
+      const activeLayout=()=>mainEl.querySelector('.layout')||layout;
+      const update=value=>setSplit(activeLayout(),value);
+      splitter.addEventListener('pointerdown',event=>{
+        if(event.button!==0)return;
+        event.preventDefault();splitter.focus();splitter.classList.add('dragging');
+        const move=pointer=>{
+          const bounds=activeLayout().getBoundingClientRect();
+          update((pointer.clientX-bounds.left)/bounds.width*100);
+        };
+        const stop=()=>{splitter.classList.remove('dragging');document.removeEventListener('pointermove',move);document.removeEventListener('pointerup',stop);document.removeEventListener('pointercancel',stop);};
+        document.addEventListener('pointermove',move);document.addEventListener('pointerup',stop);document.addEventListener('pointercancel',stop);
+      });
+      splitter.addEventListener('keydown',event=>{
+        if(event.key==='ArrowLeft'||event.key==='ArrowRight'){
+          event.preventDefault();update(splitWidth+(event.key==='ArrowRight'?5:-5));
+        }else if(event.key==='Home'){event.preventDefault();update(25);}
+        else if(event.key==='End'){event.preventDefault();update(75);}
+      });
+      return splitter;
+    }
+    window.addEventListener('resize',()=>{
+      const layout=mainEl.querySelector('.layout');
+      if(layout&&window.matchMedia('(min-width: 1061px)').matches)setSplit(layout,splitWidth);
+    });
+    const names={codex:'Codex',agy:'Antigravity',claude:'Claude Code'};
+    const icons={codex:'/assets/agent-codex.png',agy:'/assets/agent-antigravity.png',claude:'/assets/agent-claude.svg'};
+    const el=(tag,cls,text)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=String(text);return node;};
+    function agentChip(agent){const chip=el('span','agent-chip');if(icons[agent]){const img=el('img');img.src=icons[agent];img.alt='';chip.append(img);}chip.append(el('span','',names[agent]||agent||'Agent'));return chip;}
+    const short=value=>(value||'').split('/').filter(Boolean).pop()||value||'';
+    const date=value=>value?new Date(value*1000).toLocaleString():'Time unavailable';
+    const modelText=(agent,model,effort)=>[names[agent]||agent||'Agent',model||'Model pending',effort&&effort!=='default'?effort+' effort':null].filter(Boolean).join(' · ');
+    function readableResult(value){
+      if(typeof value!=='string')return value;
+      try{const parsed=JSON.parse(value);if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed)){
+        return Object.entries(parsed).filter(([key])=>key!=='evidence').map(([key,item])=>key.replaceAll('_',' ')+': '+item).join(' · ');
+      }}catch(_error){}
+      return value;
+    }
+    function badge(status){return el('span','pill '+(status||''),(status||'unknown').replaceAll('_',' '));}
+    function stageStatus(status){
+      const norm=(status||'pending').toLowerCase();
+      const wrap=el('span','stage-status '+norm);
+      if(norm==='completed'){
+        wrap.append(el('span','status-icon','✓'),document.createTextNode(' Completed'));
+      }else if(norm==='failed'||norm==='completed_with_errors'||norm==='error'){
+        wrap.append(el('span','status-icon','✕'),document.createTextNode(' Failed'));
+      }else if(norm==='running'||norm==='planning'||norm==='launching'||norm==='resuming'||norm==='workers_running'){
+        wrap.append(el('span','status-icon','●'),document.createTextNode(' '+norm.replaceAll('_',' ')));
+      }else{
+        wrap.append(document.createTextNode('Pending'));
+      }
+      return wrap;
+    }
+    async function json(url,init){const response=await fetch(url,{cache:'no-store',...init});const data=await response.json();if(!response.ok)throw Error(data.error||'Request failed: '+response.status);return data;}
+    function renderRuns(){
+      runsEl.replaceChildren();
+      const filter=searchEl.value.toLowerCase();
+      const matches=runs.filter(run=>(run.task+' '+run.workspace+' '+run.id).toLowerCase().includes(filter));
+      if(!matches.length){runsEl.append(el('div','empty',runs.length?'No matching runs':'No chats yet. Start one above.'));return;}
+      const groups=new Map();for(const run of matches){if(!groups.has(run.workspace))groups.set(run.workspace,[]);groups.get(run.workspace).push(run);}
+      for(const [workspace,items] of groups){
+        const heading=el('div','workspace-heading',short(workspace));
+        heading.title=workspace;
+        runsEl.append(heading);
+        for(const run of items){
+          const button=el('button','run'+(view==='run'&&selected===run.id?' active':''));button.type='button';button.onclick=()=>choose(run.id);
+          const top=el('div','topline');top.append(badge(run.status));
+          const titleSpan=el('span','run-title',run.task);titleSpan.title=run.task;
+          button.append(top,titleSpan,el('div','run-meta',date(run.started_at)+' · '+(names[run.leader]||run.leader)+' / '+run.worker_count+' worker'+(run.worker_count===1?'':'s')));
+          runsEl.append(button);
+        }
+      }
+    }
+    function field(parent,labelText,node,help){const wrap=el('div');const label=el('label','',labelText);label.htmlFor=node.id||node.querySelector('input,select,textarea')?.id;wrap.append(label,node);if(help)wrap.append(el('p','help',help));parent.append(wrap);return node;}
+    function select(id){const node=el('select','field');node.id=id;return node;}
+    function fillSelect(node,items,value){node.replaceChildren();for(const [key,label,disabled] of items){const option=el('option','',label);option.value=key;option.disabled=!!disabled;node.append(option);}if(value!==undefined&&[...node.options].some(item=>item.value===value&&!item.disabled))node.value=value;}
+    function agentSelect(id){const wrap=el('div','agent-select'),node=select(id),icon=el('img','agent-select-icon'),account=el('div','agent-account');icon.alt='';account.setAttribute('aria-live','polite');wrap.append(icon,node,account);
+      const update=()=>{icon.hidden=!icons[node.value];if(!icon.hidden)icon.src=icons[node.value];const info=options?.agents?.[node.value],identity=info?.account||{};account.replaceChildren();
+        if(!info?.installed){account.textContent='CLI not installed';return;}
+        if(identity.email){account.append(el('strong','','Signed in: '),document.createTextNode(identity.email));}
+        else if(identity.method){account.textContent='Authenticated with '+identity.method+' · Email unavailable';}
+        else account.textContent='Signed-in email unavailable from this CLI';
+        if(identity.organization)account.append(document.createTextNode(' · '+identity.organization));};node.addEventListener('change',update);return {wrap,node,update};}
+    function modelPicker(id){const wrap=el('div','model-control'),input=el('input','field'),toggle=el('button','model-toggle'),list=el('div','model-options');
+      input.id=id;input.required=true;input.autocomplete='off';input.spellcheck=false;input.setAttribute('role','combobox');input.setAttribute('aria-autocomplete','list');input.setAttribute('aria-controls',id+'-options');input.setAttribute('aria-expanded','false');
+      toggle.type='button';toggle.setAttribute('aria-label','Show models');list.id=id+'-options';list.setAttribute('role','listbox');list.hidden=true;wrap.append(input,toggle,list);
+      let models=[],active=-1,showAll=true;
+      const close=()=>{list.hidden=true;input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant');active=-1;};
+      const choose=item=>{input.value=item[0];close();input.dispatchEvent(new Event('change',{bubbles:true}));input.focus();};
+      const matching=()=>{const query=showAll?'':input.value.trim().toLowerCase();return models.filter(([model,name])=>(model+' '+name).toLowerCase().includes(query));};
+      const render=()=>{list.replaceChildren();const matches=matching();
+        if(active>=matches.length)active=matches.length-1;
+        if(!matches.length){list.append(el('div','model-empty','No matching models. You can enter a model ID.'));input.removeAttribute('aria-activedescendant');return;}
+        matches.forEach((item,index)=>{const option=el('button','model-option'+(index===active?' active':''));option.type='button';option.id=id+'-option-'+index;option.setAttribute('role','option');option.setAttribute('aria-selected',String(index===active));option.tabIndex=-1;option.append(el('strong','',item[0]));if(item[1]!==item[0])option.append(el('small','',item[1]));option.onmousedown=event=>event.preventDefault();option.onclick=()=>choose(item);list.append(option);});
+        if(active>=0){input.setAttribute('aria-activedescendant',id+'-option-'+active);list.children[active]?.scrollIntoView({block:'nearest'});}else input.removeAttribute('aria-activedescendant');};
+      const open=(all=true)=>{showAll=all;list.hidden=false;input.setAttribute('aria-expanded','true');render();};
+      input.addEventListener('focus',()=>{if(list.hidden)open();});input.addEventListener('input',()=>{active=-1;open(false);});
+      input.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();close();return;}if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();if(list.hidden)open();const count=list.querySelectorAll('[role="option"]').length;if(count){active=event.key==='ArrowDown'?(active+1)%count:(active<0?count-1:(active-1+count)%count);render();}}else if(event.key==='Enter'&&!list.hidden){event.preventDefault();const matches=matching();if(active>=0&&matches[active])choose(matches[active]);else{close();input.dispatchEvent(new Event('change',{bubbles:true}));}}});
+      toggle.onmousedown=event=>event.preventDefault();toggle.onclick=()=>{if(list.hidden){input.focus();open();}else close();};wrap.addEventListener('focusout',()=>setTimeout(()=>{if(!wrap.contains(document.activeElement))close();},0));
+      return {wrap,input,setModels:items=>{models=items;active=-1;if(!list.hidden)render();},close};}
+    async function newChat(){
+      view='new';selected=null;latest=null;connected=false;if(live)live.close();live=null;renderRuns();
+      mainEl.replaceChildren();const hero=el('section','hero');hero.append(el('div','eyebrow','New chat'),el('h1','','Set up a handoff'),el('p','muted','The lead agent plans and reviews. Worker agents run assignments in parallel.'));mainEl.append(hero);
+      const form=el('form','form');form.id='new-form';mainEl.append(form);
+      const task=el('textarea','field');task.id='task';task.required=true;task.maxLength=20000;task.placeholder='Describe the task and the result you want';field(form,'Task',task);
+
+      const configPanel=el('section','panel');
+      const configHead=el('div','section-head');configHead.append(el('h2','','Configuration'));configPanel.append(configHead);
+
+      const leadHead=el('div','control-group-head');leadHead.append(el('h3','','Lead agent'));configPanel.append(leadHead);
+      const leadRow=el('div','control-row');
+      const leaderChoice=agentSelect('leader'),leader=leaderChoice.node;field(leadRow,'Agent',leaderChoice.wrap,'Plans assignments, then reviews all workers once.');
+      const leadPicker=modelPicker('leader-model'),leaderModel=leadPicker.input;field(leadRow,'Model',leadPicker.wrap,'Search the list or enter a model ID.');
+      const leaderEffort=select('leader-effort');field(leadRow,'Reasoning effort',leaderEffort);
+      configPanel.append(leadRow);
+
+      const workerHead=el('div','worker-section-head');
+      workerHead.append(el('h3','','Worker agents'));
+      const workerCountWrap=el('div','worker-count-control');
+      const workerCountLabel=el('label','','Parallel workers');workerCountLabel.htmlFor='workers';
+      const workers=select('workers');fillSelect(workers,[[1,'1 worker'],[2,'2 workers'],[3,'3 workers'],[4,'4 workers']],3);
+      workerCountWrap.append(workerCountLabel,workers);
+      workerHead.append(workerCountWrap);
+      configPanel.append(workerHead);
+
+      const workerRow=el('div','control-row');
+      const followerChoice=agentSelect('follower'),follower=followerChoice.node;field(workerRow,'Agent',followerChoice.wrap,'Every parallel worker uses this agent and model.');
+      const workerPicker=modelPicker('follower-model'),followerModel=workerPicker.input;field(workerRow,'Model',workerPicker.wrap,'Search the list or enter a model ID.');
+      const followerEffort=select('follower-effort');field(workerRow,'Reasoning effort',followerEffort);
+      configPanel.append(workerRow);
+
+      const installed=el('p','installed');configPanel.append(installed);
+
+      const advDetails=el('details','advanced-section');
+      const advSummary=el('summary','advanced-summary','Advanced');
+      const advFields=el('div','advanced-fields');
+      const workspace=el('input','field');workspace.id='workspace';workspace.required=true;workspace.placeholder='/absolute/path/to/project';
+      field(advFields,'Workspace directory',workspace,'Run files are saved under this directory in .handoff/runs/.');
+      const suggestions=el('datalist');suggestions.id='workspace-list';advFields.append(suggestions);workspace.setAttribute('list','workspace-list');
+      advDetails.append(advSummary,advFields);
+      configPanel.append(advDetails);
+      form.append(configPanel);
+
+      const actions=el('div','form-actions'),submit=el('button','primary','Start handoff'),cancel=el('button','text-button','Cancel'),message=el('div');submit.type='submit';cancel.type='button';cancel.onclick=()=>runs.length?choose(runs[0].id):renderWelcome();actions.append(cancel,submit);form.append(actions,message);
+      try{options=await json('/api/options');}catch(error){message.replaceChildren(el('p','notice',error.message));submit.disabled=true;return;}
+      const agentItems=Object.entries(options.agents).map(([id,info])=>[id,(names[id]||id)+(info.installed?'':' (not installed)'),!info.installed]);
+      installed.textContent=Object.entries(options.agents).map(([id,info])=>(names[id]||id)+': '+(info.installed?'installed':'not installed')).join(' · ');
+      fillSelect(leader,agentItems);fillSelect(follower,agentItems);leaderChoice.update();followerChoice.update();
+      for(const path of options.workspaces){const option=el('option');option.value=path;suggestions.append(option);}
+      workspace.value=options.workspaces[0]||options.default_workspace||'';
+      async function loadModels(agent,picker,effort,preferred){
+        const requested=agent.value,token=picker.requestToken=(picker.requestToken||0)+1;picker.input.value=preferred||'';picker.setModels([]);fillSelect(effort,[['default','CLI default effort']],'default');
+        try{const data=await json('/api/models?agent='+encodeURIComponent(requested)+'&model='+encodeURIComponent(picker.input.value));if(agent.value!==requested||picker.requestToken!==token)return;
+          picker.setModels(data.models||[]);if(!picker.input.value&&data.models?.length)picker.input.value=data.models[0][0];
+          fillSelect(effort,[['default','CLI default effort'],...(data.efforts||[]).map(level=>[level,level])],'default');
+          if(data.error)message.replaceChildren(el('p','notice',data.error+'; you can enter a model ID.'));
+        }catch(error){message.replaceChildren(el('p','notice',error.message));}
+      }
+      async function useDefaults(){const available=Object.keys(options.agents).filter(agent=>options.agents[agent].installed);
+        leader.value=options.agents.codex?.installed?'codex':available[0]||'';
+        follower.value=options.agents.agy?.installed?'agy':available[0]||'';
+        leaderChoice.update();followerChoice.update();
+        if(!available.length){message.replaceChildren(el('p','notice','Install Codex, Antigravity, or Claude Code to start a handoff.'));submit.disabled=true;return;}
+        await Promise.all([loadModels(leader,leadPicker,leaderEffort,''),loadModels(follower,workerPicker,followerEffort,'')]);
+      }
+      leader.onchange=()=>{leaderChoice.update();loadModels(leader,leadPicker,leaderEffort,'');};
+      follower.onchange=()=>{followerChoice.update();loadModels(follower,workerPicker,followerEffort,'');};
+      leaderModel.onchange=()=>loadModels(leader,leadPicker,leaderEffort,leaderModel.value);
+      followerModel.onchange=()=>loadModels(follower,workerPicker,followerEffort,followerModel.value);
+      await useDefaults();task.focus();
+      form.onsubmit=async event=>{event.preventDefault();message.replaceChildren();submit.disabled=true;submit.textContent='Starting…';
+        const body={task:task.value,workspace:workspace.value,workers:Number(workers.value),leader:leader.value,leader_model:leaderModel.value,leader_effort:leaderEffort.value,follower:follower.value,follower_model:followerModel.value,follower_effort:followerEffort.value};
+        try{const created=await json('/api/runs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});await refresh();await choose(created.id);}
+        catch(error){message.replaceChildren(el('p','notice',error.message));submit.disabled=false;submit.textContent='Start handoff';}
+      };
+    }
+    function readableActivityRow(event){
+      const row=el('div','entry readable '+(event.kind||''));
+      const head=el('div','readable-head');
+      let title='Activity';
+      let detail=(event.text||'').trim();
+      if(event.kind==='tool'){
+        const t=event.title||'tool';
+        if(t==='run_command'||t==='command_execution'){
+          title=(event.state==='DONE'||event.state==='item.completed')?'Command completed':'Command running';
+          if(/\b(?:cat|sed|head|tail)\s/.test(detail)){
+            const file=detail.match(/[\w./-]+\.(?:md|html|py|json|txt|jsonl)/);
+            detail=file?'Read '+short(file[0]):'Read project file';
+          }else if(/\brg\s/.test(detail))detail='Searched project files';
+          else if(/\b(?:python3?|pytest|node)\s/.test(detail))detail='Ran verification';
+          else detail='';
+        }else if(t==='view_file'){
+          title='Read file';
+          const m=detail.match(/['"](?:AbsolutePath|path)['"]\s*:\s*['"]([^'"]+)['"]/);
+          if(m)detail=m[1];
+        }else if(t==='write_to_file'||t==='file_change'){
+          title='File updated';
+          const m=detail.match(/['"](?:TargetFile|path)['"]\s*:\s*['"]([^'"]+)['"]/);
+          if(m)detail=m[1];
+        }else if(t==='replace_file_content'){
+          title='File edited';
+          const m=detail.match(/['"](?:TargetFile|path)['"]\s*:\s*['"]([^'"]+)['"]/);
+          if(m)detail=m[1];
+        }else{
+          title=t.replace(/_/g,' ');
+          title=title.charAt(0).toUpperCase()+title.slice(1);
+        }
+      }else if(event.kind==='result'){
+        title=event.title||'Result';
+      }else if(event.kind==='error'){
+        title='Error';
+      }else if(event.kind==='text'){
+        title='Agent response';
+        if(detail.startsWith('{')){
+          try{const value=JSON.parse(detail);if(value.workers){title='Assignment plan received';detail=value.workers.length+' worker assignment'+(value.workers.length===1?'':'s');}}
+          catch(_error){}
+        }
+      }else if(event.kind==='agent'){
+        title='Subagent activity';
+      }
+      head.append(el('strong','readable-title',title));
+      if(event.state&&event.state!=='DONE'){
+        head.append(el('span','state-tag',event.state.replace(/^item\./,'')));
+      }
+      row.append(head);
+      if(detail){
+        const preview=detail.length>300?detail.slice(0,300)+'…':detail;
+        row.append(el('div','readable-text',preview));
+      }
+      return row;
+    }
+    function activityRow(event){const row=el('div','entry raw '+(event.kind||''));if(event.title)row.append(el('strong','',event.title));row.append(el('small','',event.state||event.kind),el('pre','',event.text||''));return row;}
+    function agentCard({role,title,status,agent,model,effort,stage,detail,meta,isLastWorker}){
+      const card=el('article','agent-card '+role+(scope===stage?' active':''));
+      card.tabIndex=0;
+      const head=el('div','card-head'),titleWrap=el('div');
+      const rolePrefix=role==='worker'?(isLastWorker?'└─ ':'├─ '):'';
+      const roleLabel=role==='worker'?rolePrefix+'Worker '+stage.split(':')[1]:role==='review'?'Lead agent · review':'Lead agent · research and plan';
+      titleWrap.append(el('div','role',roleLabel),el('h3','',title));
+      head.append(titleWrap,stageStatus(status));
+      const modelLine=el('div','agent-model');
+      modelLine.append(agentChip(agent),el('span','model-id',[model||'Model pending',effort&&effort!=='default'?effort+' effort':null].filter(Boolean).join(' · ')));
+      card.append(head,modelLine);
+      if(detail)card.append(el('p','detail',detail));
+      if(meta)card.append(el('p','detail',meta));
+      const actionWrap=el('div','card-action');
+      const action=el('button','activity-link',scope===stage?'● Viewing activity':'View activity →');
+      action.type='button';
+      action.setAttribute('aria-label','View activity for '+title);
+      const selectStage=()=>{scope=stage;render(latest);document.getElementById('activity')?.scrollIntoView({behavior:'smooth',block:'start'});};
+      action.onclick=(e)=>{e.stopPropagation();selectStage();};
+      actionWrap.append(action);
+      card.append(actionWrap);
+      card.onclick=selectStage;
+      card.onkeydown=(e)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectStage();}};
+      return card;
+    }
+    function render(data){
+      if(view!=='run'||selected!==data.id)return;latest=data;mainEl.replaceChildren();const state=data.state;
+      const leader=state.leader||'codex',leadModel=state.leader_model||state.coordinator_model,leadEffort=state.leader_effort||state.coordinator_effort;
+      const hero=el('section','hero'),top=el('div','topline');
+      const wsName=el('div','eyebrow',short(state.workspace));wsName.title=state.workspace;
+      top.append(wsName,badge(state.status));
+      const heading=el('h1','task-heading',state.task);
+      const sub=el('p','sub',data.id+' · '+date(state.started_at)+(state.worker_count?' · '+state.worker_count+' worker'+(state.worker_count===1?'':'s'):'')+' · '+short(state.workspace));sub.title=state.workspace;
+      const fullTask=el('details','task-disclosure');
+      fullTask.append(el('summary','task-disclosure-btn','Full task'),el('div','task-full-body',state.task));
+      hero.append(top,heading,sub,fullTask);mainEl.append(hero);
+
+      const layout=el('div','layout'),left=el('div','stack'),right=el('div','stack');
+      const sequence=el('section','panel');const seqHead=el('div','section-head');seqHead.append(el('h2','','Sequence'),el('span','eyebrow',data.workers.length+' worker'+(data.workers.length===1?'':'s')));sequence.append(seqHead);
+      const flow=el('div','sequence');flow.append(agentCard({role:'lead',title:'Research and plan',status:data.plan?'completed':state.status==='planning'?'planning':state.status==='launching'?'launching':'pending',agent:leader,model:leadModel,effort:leadEffort,stage:'plan',detail:state.leader_session_id||state.thread_id||'Session starting'}));
+      if(data.workers.length){
+        flow.append(el('div','connector'));
+        const branch=el('div','branch');
+        data.workers.forEach((worker,index)=>{
+          const isLast=index===data.workers.length-1;
+          const result=worker.result||{},usage=result.usage||{};const tokens=usage.total_tokens||((usage.input_tokens||0)+(usage.output_tokens||0));
+          branch.append(agentCard({role:'worker',title:worker.title||'Assignment '+worker.id,status:worker.status,agent:worker.agent,model:worker.model,effort:worker.effort,stage:'worker:'+worker.id,detail:readableResult(result.error||result.result?.summary||worker.criterion||'Waiting for assignment'),meta:[result.conversation_id?short(result.conversation_id):null,tokens?tokens.toLocaleString()+' tokens':null,result.finished_at?date(result.finished_at):null].filter(Boolean).join(' · '),isLastWorker:isLast}));
+        });
+        flow.append(branch);
+        flow.append(el('div','connector'));
+      }else if(state.worker_count){
+        flow.append(el('div','connector'),el('p','empty',state.worker_count+' worker assignments will appear after planning.'),el('div','connector'));
+      }else{
+        flow.append(el('div','connector'));
+      }
+      flow.append(agentCard({role:'review',title:'Review and synthesis',status:data.final?'completed':state.status==='resuming'?'resuming':'pending',agent:leader,model:leadModel,effort:leadEffort,stage:'resume',detail:'One review after all workers finish'}));
+      sequence.append(flow);left.append(sequence);
+
+      const summary=el('section','panel');const sumHead=el('div','section-head');sumHead.append(el('h2','','Summary'));summary.append(sumHead);
+      const table=el('table','summary-table');
+      const thead=el('thead'),trHead=el('tr');trHead.append(el('th','','Agent'),el('th','','Model'),el('th','','Effort'));thead.append(trHead);table.append(thead);
+      const tbody=el('tbody');
+      const leadRow=el('tr'),leadTd1=el('td'),leadTd2=el('td'),leadTd3=el('td','',leadEffort||'default');
+      leadTd1.append(el('strong','','Leader'),el('span','muted',' ('+(names[leader]||leader)+')'));
+      leadTd2.append(el('code','',leadModel||'pending'));
+      leadRow.append(leadTd1,leadTd2,leadTd3);tbody.append(leadRow);
+      for(const w of data.workers){
+        const wRow=el('tr'),wTd1=el('td'),wTd2=el('td'),wTd3=el('td','',w.effort||'default');
+        wTd1.append(el('strong','','Worker '+w.id),el('span','muted',' ('+(names[w.agent]||w.agent)+')'));
+        wTd2.append(el('code','',w.model||'pending'));
+        wRow.append(wTd1,wTd2,wTd3);tbody.append(wRow);
+      }
+      table.append(tbody);summary.append(table);
+      if(state.error){
+        summary.append(el('p','result error',state.error));
+      }else if(data.final){
+        let parsed;
+        try{parsed=JSON.parse(data.final);}catch(_error){}
+        if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed)){
+          const output=el('div','result-details');output.append(el('h3','','Result'));
+          const label=key=>key.replaceAll('_',' ').replace(/\b\w/g,char=>char.toUpperCase());
+          const addGroup=(name,values)=>{
+            const group=el('div','result-group');if(name)group.append(el('strong','',name));
+            const list=el('dl');
+            for(const [key,value] of Object.entries(values)){
+              if(value===null||value===undefined)continue;
+              list.append(el('dt','',label(key)),el('dd','',Array.isArray(value)?(value.length?value.join(', '):'None'):String(value)));
+            }
+            group.append(list);output.append(group);
+          };
+          for(const [key,value] of Object.entries(parsed)){
+            if(key==='workers'&&Array.isArray(value)){
+              value.forEach((worker,index)=>addGroup('Worker '+(worker?.id||String(index+1).padStart(2,'0')),worker&&typeof worker==='object'?Object.fromEntries(Object.entries(worker).filter(([field])=>field!=='id')):{value:worker}));
+            }else if(value&&typeof value==='object'&&!Array.isArray(value)){
+              addGroup(label(key),value);
+            }else{
+              addGroup('',{[key]:value});
+            }
+          }
+          summary.append(output);
+        }else{
+          const preview=data.final.length>320?data.final.slice(0,320).trimEnd()+'…':data.final;
+          summary.append(el('div','result result-preview',preview));
+          if(preview!==data.final){const full=el('details','raw-disclosure');full.append(el('summary','','Full result'),el('div','result',data.final));summary.append(full);}
+        }
+      }else{
+        summary.append(el('p','sub','The lead agent’s final review will appear here.'));
+      }
+      const rawDetails=el('details','raw-disclosure');
+      const rawDataString=data.final||(data.aggregate?JSON.stringify(data.aggregate,null,2):JSON.stringify({leader:{agent:leader,model:leadModel,effort:leadEffort},workers:data.workers.map(w=>({id:w.id,agent:w.agent,model:w.model,effort:w.effort}))},null,2));
+      const rawSummary=el('summary','','Raw output'),rawActions=el('div','raw-actions');
+      const copyBtn=el('button','secondary','Copy raw output');copyBtn.type='button';
+      copyBtn.onclick=async()=>{try{await navigator.clipboard.writeText(rawDataString);copyBtn.textContent='Copied!';setTimeout(()=>{copyBtn.textContent='Copy raw output';},2000);}catch(e){copyBtn.textContent='Failed to copy';}};
+      rawActions.append(copyBtn);
+      rawDetails.append(rawSummary,rawActions,el('pre','raw-pre',rawDataString));
+      summary.append(rawDetails);left.append(summary);
+
+      const activity=el('section','panel');activity.id='activity';
+      const activityHead=el('div','section-head'),selectedWorker=data.workers.find(worker=>scope==='worker:'+worker.id);
+      activityHead.append(el('h2','','Agent activity'));
+      const actControls=el('div','activity-controls');
+      actControls.append(el('span','live'+(connected?' connected':''),connected?'Live':'Connecting'));
+      const rawToggle=el('button','secondary raw-toggle-btn',rawActivity?'Readable':'Raw');
+      rawToggle.type='button';
+      rawToggle.onclick=()=>{rawActivity=!rawActivity;render(latest);};
+      actControls.append(rawToggle);
+      activityHead.append(actControls);
+
+      const scopeName=scope==='plan'?'Research and plan':scope==='resume'?'Review and synthesis':selectedWorker?'Worker '+selectedWorker.id+' · '+selectedWorker.title:'Research and plan';
+      activity.append(activityHead,el('p','sub',scopeName+' · '+(scope.startsWith('worker:')?modelText(selectedWorker?.agent,selectedWorker?.model,selectedWorker?.effort):modelText(leader,leadModel,leadEffort))));
+      const feed=el('div','feed');feed.style.marginTop='13px';const rows=data.activity.filter(event=>event.stage===scope&&(rawActivity||!['STARTED','ACTIVE','item.started'].includes(event.state)));
+      if(rows.length){for(const event of rows)feed.append(rawActivity?activityRow(event):readableActivityRow(event));}
+      else feed.append(el('div','empty','No activity recorded for this agent yet.'));
+      activity.append(feed);right.append(activity);
+      layout.append(left,splitterFor(layout),right);mainEl.append(layout,el('p','path',data.path));
+      if(window.matchMedia('(min-width: 1061px)').matches)setSplit(layout,splitWidth);
+      feed.scrollTop=feed.scrollHeight;
+    }
+    async function choose(id){
+      view='run';selected=id;scope='plan';connected=false;if(live)live.close();live=null;renderRuns();mainEl.replaceChildren(el('div','empty','Loading chat…'));
+      try{const data=await json('/api/runs/'+encodeURIComponent(id));if(id!==selected||view!=='run')return;render(data);}
+      catch(error){mainEl.replaceChildren(el('div','notice',error.message));return;}
+      live=new EventSource('/api/runs/'+encodeURIComponent(id)+'/stream');
+      live.addEventListener('open',()=>{if(id===selected){connected=true;if(latest)render(latest);}});
+      live.addEventListener('snapshot',event=>{if(id!==selected||view!=='run')return;const data=JSON.parse(event.data);render(data);const row=runs.find(item=>item.id===id);if(row){row.status=data.state.status;row.worker_count=data.state.worker_count;renderRuns();}});
+      live.addEventListener('error',()=>{if(id===selected){connected=false;if(latest)render(latest);}});
+    }
+    function renderWelcome(){view='welcome';selected=null;if(live)live.close();live=null;renderRuns();mainEl.replaceChildren(el('section','hero'));mainEl.firstChild.append(el('h1','','No chats yet'),el('p','muted','Start a handoff to plan work, run parallel agents, and follow their activity here.'));const start=el('button','primary','New chat');start.onclick=newChat;mainEl.append(start);}
+    async function refresh(){try{runs=await json('/api/runs');renderRuns();if(!selected&&view==='run'){if(runs.length)choose(runs[0].id);else renderWelcome();}}catch(error){runsEl.replaceChildren(el('div','notice',error.message));}}
+    document.getElementById('new').onclick=newChat;searchEl.oninput=renderRuns;refresh();setInterval(refresh,5000);
+  </script>
+</body>
+</html>

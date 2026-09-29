@@ -1,0 +1,12 @@
+{
+  "type": "object",
+  "properties": {
+    "summary": {"type": "string"},
+    "findings": {"type": "array", "items": {"type": "string"}},
+    "files_examined": {"type": "array", "items": {"type": "string"}},
+    "recommended_changes": {"type": "array", "items": {"type": "string"}},
+    "unresolved_questions": {"type": "array", "items": {"type": "string"}}
+  },
+  "required": ["summary", "findings", "files_examined", "recommended_changes", "unresolved_questions"],
+  "additionalProperties": false
+}
