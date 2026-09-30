@@ -1,0 +1,199 @@
+# Handoff CLI Reference
+
+This document provides a comprehensive reference for all `handoff` commands, flags, arguments, environment variables, and directory artifacts.
+
+---
+
+## 1. CLI Commands
+
+### `handoff` (Interactive Wizard)
+Launches a terminal-guided setup wizard in the current directory:
+- Checks installed CLIs (`codex`, `agy`, `claude`).
+- Interactively selects lead agent, lead model, worker agent, worker model, and reasoning effort.
+- Prompts for number of workers (1–4) and task description.
+- Previews the configuration summary before confirmation.
+
+```sh
+handoff
+```
+
+---
+
+### `handoff start`
+Begins coordinated orchestration. Plans the task with the coordinator agent, launches the background supervisor, creates isolated worktrees, and starts worker processes.
+
+```sh
+handoff start "<task>" [options]
+```
+
+#### Arguments & Options
+| Flag | Aliases | Description | Default |
+| :--- | :--- | :--- | :--- |
+| `<task>` | | Positional string describing the overall task. | *(Required)* |
+| `--workers <N>` | `-w`, `--parallel` | Number of parallel workers (1 to 4). | `3` |
+| `--workspace <dir>` | | Target directory for the task. | Current directory |
+| `--lead <agent>` | `--leader` | Lead agent CLI (`codex`, `agy`, `claude`). | `codex` |
+| `--worker-agent <agent>` | `--follower` | Follower agent CLI (`codex`, `agy`, `claude`). | `agy` |
+| `--lead-model <model>` | `--leader-model` | Model name or alias for the lead agent. | Resolved default |
+| `--worker-model <model>` | `--follower-model` | Model name or alias for worker agents. | Resolved default |
+| `--lead-effort <effort>` | `--leader-effort` | Lead reasoning effort (`low`, `medium`, `high`, `default`). | `default` |
+| `--worker-effort <effort>` | `--follower-effort`| Worker reasoning effort (`low`, `medium`, `high`, `default`). | `default` |
+| `--select` | | Interactively prompt for agents and models before starting. | `false` |
+| `--in-place` | | Run workers directly in workspace instead of Git worktrees. | `false` (isolated worktrees) |
+| `--run-id <uuid>` | | Explicit UUID for the run (must be unique). | Auto-generated UUID |
+
+---
+
+### `handoff status`
+Inspects the current state of a run or lists recent runs.
+
+```sh
+handoff status               # Latest run in the current workspace
+handoff status <run-id>      # Inspect by run ID or ID prefix
+handoff status /path/to/run  # Inspect by run directory path
+handoff status --list        # List recent runs across the workspace
+```
+
+#### Status Lifecycle Values
+- `launching`: Run initialized, lead planning prompt dispatched.
+- `planning`: Lead agent inspecting workspace and writing `plan.json`.
+- `delegated`: Lead completed plan with valid sourced research and assignments.
+- `preparing`: Supervisor creating Git snapshot and worker worktrees.
+- `workers_running`: Parallel worker processes active in their worktrees.
+- `merging`: Integrating completed worker commits into the integration branch.
+- `resuming`: Lead review agent evaluating integrated changes.
+- `completed`: All workers and review finished without errors.
+- `completed_with_errors`: Review finished, but one or more workers failed or had merge conflicts.
+- `failed`: Planning, preparation, integration, or review suffered an unrecoverable failure.
+- `cancelled`: Run was cancelled via `handoff cancel`.
+
+---
+
+### `handoff diff`
+Inspects code changes produced by the workers.
+
+```sh
+handoff diff                 # Combined diff of all merged workers for latest run
+handoff diff <run-id>        # Combined diff for a specific run
+handoff diff --stat          # Summary diffstat (files changed, insertions, deletions)
+handoff diff --worker 01     # Inspect diff produced specifically by Worker 01
+handoff diff --worker 02     # Inspect diff produced specifically by Worker 02
+```
+
+---
+
+### `handoff apply`
+Applies the integrated `final.patch` to the target workspace.
+
+```sh
+handoff apply <run-id-or-path> [--dry-run] [--keep]
+```
+
+#### Options
+- `--dry-run`: Tests applying the patch using `git apply --check` without modifying any workspace files.
+- `--keep`: Retains worktrees and branches after a successful apply (by default, clean application cleans up worktrees).
+
+---
+
+### `handoff discard`
+Deletes the temporary worktrees, branches, and shadow repository for a run without applying any changes.
+
+```sh
+handoff discard <run-id-or-path>
+```
+
+---
+
+### `handoff cancel`
+Sends a termination signal to all active process groups and marks the run as cancelled.
+
+```sh
+handoff cancel               # Cancel active run in the current workspace
+handoff cancel <run-id>      # Cancel specific run
+handoff cancel --force       # Force cleanup even if supervisor heartbeat is stale/unknown
+```
+
+---
+
+### `handoff models`
+Lists models available to an agent CLI.
+
+```sh
+handoff models codex         # List models discovered through codex CLI
+handoff models agy           # List models discovered through antigravity (agy) CLI
+handoff models claude        # List models and aliases for claude CLI
+handoff models agy --refresh # Force cache refresh
+```
+
+---
+
+### `handoff cache`
+Manages cached model discovery lists.
+
+```sh
+handoff cache clear          # Clear model cache for all agents
+handoff cache clear agy      # Clear model cache for Antigravity only
+```
+
+---
+
+### `handoff ui`
+Launches the local web dashboard.
+
+```sh
+handoff ui                   # Starts server at http://127.0.0.1:8765
+handoff ui --port 9000       # Starts server on custom port
+```
+
+---
+
+## 2. Environment Variables
+
+| Variable | Description |
+| :--- | :--- |
+| `HANDOFF_PASSTHROUGH_ENV` | Comma-separated list of additional environment variable names to pass to agent subprocesses (e.g. `MY_API_KEY,CUSTOM_CONFIG`). |
+| `OPENAI_API_KEY` | Passed automatically to `codex` subprocesses. |
+| `GOOGLE_API_KEY` / `GEMINI_API_KEY` | Passed automatically to `agy` subprocesses. |
+| `ANTHROPIC_API_KEY` | Passed automatically to `claude` subprocesses. |
+| `PYTHONPYCACHEPREFIX` | Controls Python bytecode cache path (recommended: `/private/tmp/orch_poc-pycache` if default directory is restricted). |
+
+---
+
+## 3. Stored Run Directory Structure
+
+All artifacts for a run are written under:
+`<workspace>/.handoff/runs/<run-id>/`
+
+```text
+<workspace>/.handoff/runs/<run-id>/
+├── state.json              # Live run state (status, timestamps, worker statuses, errors)
+├── supervisor.json         # Supervisor process PID and periodic heartbeat timestamp
+├── plan.json               # Final structured plan from lead agent (research + workers)
+├── plan.jsonl              # Raw JSONL streaming event log from lead planning phase
+├── runner.stdout.txt       # Supervisor background runner stdout log
+├── runner.stderr.txt       # Supervisor background runner stderr log
+├── aggregate.json          # Combined results of all workers + integration metadata
+├── resume.jsonl            # Raw JSONL streaming event log from lead review phase
+├── final.patch             # Unified git patch of all integrated worker changes
+├── final.txt               # Plaintext review summary and verdict produced by reviewer
+└── workers/
+    ├── 01/
+    │   ├── prompt.txt          # Resolved prompt given to Worker 01
+    │   ├── events.jsonl        # Streamed CLI events from Worker 01
+    │   ├── events.stderr.txt   # Stderr log from Worker 01 process
+    │   ├── raw.json            # Raw model result event
+    │   ├── result.json         # Worker 01 record (commit, diff, files_changed, status)
+    │   └── diff.patch          # Individual patch produced by Worker 01
+    └── 02/...
+```
+
+---
+
+## 4. Timeouts
+
+| Phase | Default Timeout | Behavior on Timeout |
+| :--- | :---: | :--- |
+| **Planning Phase** | 900s (15 min) | Supervisor marks run `failed` ("planning timeout"). |
+| **Worker Execution** | 1800s (30 min) | Worker process is killed; marked `failed` in `aggregate.json`. |
+| **Integration Setup** | 900s (15 min) | Worktree preparation aborted. |
+| **Review Phase** | 900s (15 min) | Review process killed; marked `failed`. |

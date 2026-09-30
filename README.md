@@ -1,13 +1,6 @@
 # CLI agent handoff
 
-The lead makes one plan with independent assignments and exits. A detached Python supervisor launches 1–4 worker CLI processes, waits for all of them locally, integrates their changes, and starts a fresh lead review. No lead model request runs while workers are active. Choose Codex, Antigravity (`agy`), or Claude Code for either role. Each run uses the selected workspace and stores handoff files in its `.handoff/<environment>/runs/` directory.
-
-Choose one profile from `environments.json` when starting a run (defaults to `testing`):
-
-| Environment | Default leader | Default followers |
-| --- | --- | --- |
-| `testing` | GPT-6 Luna, low effort | Gemini 3.8 Flash, low |
-| `live` | GPT-6 Sol, medium effort | Gemini 3.8 Flash, low |
+The lead makes one plan with independent assignments and exits. A detached Python supervisor launches 1–4 worker CLI processes, waits for all of them locally, integrates their changes, and starts a fresh lead review. No lead model request runs while workers are active. Choose Codex, Antigravity (`agy`), or Claude Code for either role. Each run uses the selected workspace and stores handoff files in its `.handoff/runs/` directory.
 
 Prerequisites: authenticated CLIs for the agents you choose on `PATH`, with access to their selected models. Antigravity followers use `--mode accept-edits --sandbox --dangerously-skip-permissions`. Codex followers use its `workspace-write` sandbox with approval prompts disabled. Claude followers use `acceptEdits` with permission prompts denied; tool calls that need approval may fail. These modes do not guarantee a whole-process workspace jail, so use trusted tasks and review your agent settings.
 
@@ -17,41 +10,35 @@ Agent subprocesses omit inherited environment variables with credential-like nam
 
 `~/.ezsh/codex-antigravity` is a symlink to this project. `~/.ezsh/load.sh` sources `ezsh-handoff.sh` through that link, defining the `handoff` shell function. Open a new zsh session or reload it once with `source ~/.ezsh/load.sh`.
 
-Run `handoff` with no arguments for guided setup. It shows which of Codex, Antigravity, and Claude Code are installed; asks for an environment, lead agent, worker agent, their models and reasoning effort, the number of parallel workers (1–4), and the task; then shows a summary before starting. Completed choices appear in each following prompt's header, so they remain visible while you make the next choice. Gum provides the menus when installed. Without Gum, the same flow uses numbered terminal prompts. Escape, `q` in the numbered prompts, or declining the final summary exits without starting a run. The no-argument wizard needs an interactive terminal and uses the current directory as its workspace.
+Run `handoff` with no arguments for guided setup. It shows which of Codex, Antigravity, and Claude Code are installed; asks for lead and worker agents, their models and reasoning effort, the number of parallel workers (1–4), and the task; then shows a summary before starting. Completed choices appear in each following prompt's header, so they remain visible while you make the next choice. Gum provides the menus when installed. Without Gum, the same flow uses numbered terminal prompts. Escape, `q` in the numbered prompts, or declining the final summary exits without starting a run. The no-argument wizard needs an interactive terminal and uses the current directory as its workspace.
 
 ```sh
 cd /path/to/your/project
 handoff
 ```
 
-Change to the project you want the agents to work on, choose an environment, and give the full task in quotes. `start` begins orchestration immediately and prints an absolute run directory after the coordinator has planned the work:
+Change to the project you want the agents to work on and give the full task in quotes. `start` begins orchestration immediately and prints an absolute run directory after the coordinator has planned the work:
 
 ```sh
 cd /path/to/your/project
-handoff start "Find the squares of 7 and 11. Assign one number to each worker and combine the answers." --env testing --workers 2
-```
-
-For live work:
-
-```sh
-handoff start "Your task here" --env live --workers 3
+handoff start "Find the squares of 7 and 11. Assign one number to each worker and combine the answers." --workers 2
 ```
 
 Choose agents and models interactively before the run starts:
 
 ```sh
-handoff start "Your task here" --env testing --workers 2 --select
+handoff start "Your task here" --workers 2 --select
 ```
 
 Or specify them directly:
 
 ```sh
-handoff start "Your task here" --env testing --workers 2 \
+handoff start "Your task here" --workers 2 \
   --lead claude --lead-model opus \
   --worker-agent codex --worker-model gpt-6-luna --worker-effort low
 ```
 
-`--lead`/`--leader` and `--worker-agent`/`--follower` are interchangeable spellings. `--parallel` is an alias for `--workers`. The model and effort flags have corresponding lead/leader and worker/follower aliases. Effort flags override each CLI's reasoning effort when supported; `default` uses the CLI default. If omitted for a custom agent, that CLI chooses its default. Omitted agents and models use the environment profile. Changing an agent usually requires selecting its model. Inspect available choices without starting a run:
+`--lead`/`--leader` and `--worker-agent`/`--follower` are interchangeable spellings. `--parallel` is an alias for `--workers`. The model and effort flags have corresponding lead/leader and worker/follower aliases. Effort flags override each CLI's reasoning effort when supported; `default` uses the CLI default. If omitted for a custom agent, that CLI chooses its default. Default agents are Codex for the lead and Antigravity for workers. Changing an agent usually requires selecting its model. Inspect available choices without starting a run:
 
 ```sh
 handoff models codex
@@ -68,13 +55,15 @@ handoff cache clear agy  # or omit the agent to clear all model lists
 
 The dashboard model API also accepts `refresh=1` for forced rediscovery.
 
-You can also target another project without changing directories: `handoff start "Your task" --env testing --workspace /path/to/project`.
+You can also target another project without changing directories: `handoff start "Your task" --workspace /path/to/project`.
 
-Use the printed path to check progress and read the final answer. Replace `RUN_ID` below with the ID printed by `start`:
+Use `handoff status` to check progress on the latest run in the workspace, or provide a run ID or path:
 
 ```sh
-handoff status /path/to/your/project/.handoff/testing/runs/RUN_ID
-cat /path/to/your/project/.handoff/testing/runs/RUN_ID/final.txt
+handoff status               # checks the latest run in the current workspace
+handoff status RUN_ID        # or by run ID prefix / full ID / directory path
+handoff status --list        # list recent runs in the workspace
+cat /path/to/your/project/.handoff/runs/RUN_ID/final.txt
 ```
 
 `handoff start` launches the local dashboard on port 8765 if it is not already running. You can also start it separately from any directory:
@@ -89,18 +78,18 @@ Use `handoff ui --port 9000` to choose another port for manual startup. The serv
 
 The default is three workers; `--workers` accepts 1–4. For edits to one feature or file set, start with one worker. By default, each worker runs in a separate Git worktree made from a snapshot of the selected workspace, including uncommitted and untracked files that Git does not ignore. For a directory without Git, the app makes a temporary shadow repository. Workers' commits are merged into an integration worktree in worker-number order. A conflicting worker is skipped and reported; later workers are still considered. The original workspace is not changed until `handoff apply` is run. Use `--in-place` to run all workers directly in the workspace instead.
 
-Worktrees are stored under `~/.local/state/codex-antigravity/worktrees/<run-id>/` by default. A profile can set `worktree_copy` to a list of ignored relative paths needed by workers, and `worktree_setup` to a shell command run in each worktree before work starts. A setup command uses the same bounded, cancellable process runner as an agent; `setup_timeout_seconds` defaults to 900. Treat copied secrets and setup commands accordingly. The snapshot does not modify the user's Git index or branch, but adds `.handoff/` and `.handoff-review/` to the repository's local Git exclude file. Each environment also sets planning, worker, and review timeouts in seconds.
+Worktrees are stored under `~/.local/state/codex-antigravity/worktrees/<run-id>/` by default. Worktrees automatically copy ignored files like `.env` when present in the workspace. The snapshot does not modify the user's Git index or branch, but adds `.handoff/` and `.handoff-review/` to the repository's local Git exclude file. Agent subprocesses run with bounded timeouts (15 minutes for planning and review, 30 minutes for workers).
 
 `completed` in `state.json` means all workers and final review finished without a worker or integration error. It does not certify that the task succeeded. `completed_with_errors` means review finished but a worker failed or an integration conflict occurred. `failed` means planning, integration, or review failed; `cancelled` means a cancellation request stopped the run. Worktrees remain available for inspection after failure or cancellation.
 
 Inspect and apply an isolated run with:
 
 ```sh
-handoff status /path/to/run
-handoff diff /path/to/run --stat
-handoff diff /path/to/run --worker 01
-handoff apply /path/to/run --dry-run
-handoff apply /path/to/run
+handoff status
+handoff diff --stat
+handoff diff --worker 01
+handoff apply <run-id-or-path> --dry-run
+handoff apply <run-id-or-path>
 ```
 
 `handoff discard /path/to/run` removes a finished run's worktrees and branches without applying its patch. `handoff cancel /path/to/run` requests cancellation of an active run; active agent process groups are stopped. If the supervisor died, `cancel` kills recorded orphan agent groups and marks the run failed, making `discard` available. A stale or unknown supervisor requires `cancel --force`. `apply` cleans up worktrees after a clean application unless `--keep` is specified. A three-way apply can leave conflicts in the user's Git index and records `needs_resolution` in run state. The final patch is retained in the run directory.
@@ -110,7 +99,7 @@ For Git projects, add `.handoff/` to that project's `.gitignore` if you do not w
 The supervisor writes:
 
 ```text
-<project>/.handoff/<environment>/runs/<run-id>/
+<project>/.handoff/runs/<run-id>/
   state.json
   plan.json
   plan.jsonl
@@ -132,3 +121,41 @@ Workers receive `worker.schema.json` through their structured output option and 
 This is an external CLI handoff. It does not yet implement retries or resuming work after a supervisor crash; a dead run can be cleaned up as described above. The owner records its PID and heartbeat in `supervisor.json`, and each agent records its process group in a `.process.json` file. CLI output and error logs are capped at 32 MiB per stream; agent processes have per-step deadlines. The dashboard displays the proposed result but does not provide apply, discard, or cancel controls; use the CLI commands above.
 
 The new three-agent adapters have not been exercised with a fresh model run. Repeated leader context can be expensive, so compare total cost and quality against a single leader run before using this for routine tasks.
+
+## Agent Skill Support (Claude, Antigravity, Codex)
+
+A unified agent skill for `handoff` is provided under `skills/handoff/`, exposing instructions, operational rules, CLI references, workflow patterns, and coordination/worker guides to AI coding assistants:
+
+- **Claude Code**: Discovered via `~/.claude/skills/handoff` or workspace `.claude/skills/handoff`.
+- **Antigravity (`agy`)**: Discovered via `~/.gemini/config/skills/handoff` or workspace `.agents/skills/handoff`.
+- **Codex**: Discovered via `~/.codex/skills/handoff` or workspace `.codex/skills/handoff`, with UI metadata in `agents/openai.yaml`.
+
+Run `skills/handoff/scripts/check_handoff.sh` to verify your environment, agent CLI installations, and dashboard status.
+
+## Repository layout
+
+```text
+handoff_app/           Python application modules (CLI, agents, supervisor, dashboard)
+schemas/               Structured lead and worker output contracts
+web/                   Dashboard HTML and static assets
+tests/                 Unit and integration tests
+skills/handoff/        Shared agent skill and reference guides
+tasks/                 Implementation notes and planned work
+handoff.py             CLI launcher, used by the handoff shell function
+webui.py               Dashboard launcher
+ezsh-handoff.sh        zsh integration
+```
+
+The `.agents/`, `.claude/`, and `.codex/` skill links point to `skills/handoff/`.
+Generated run data lives in ignored `runs/` and `.handoff/` directories.
+
+Run the test suite from the repository root with `python3 -m pytest tests` if pytest is installed. Without pytest, run `python3 -m unittest discover -s tests` for the unittest cases, then run the standalone checks:
+
+```sh
+python3 tests/test_activity.py
+python3 tests/test_isolation.py
+python3 tests/test_process_runner.py
+python3 tests/test_run_control.py
+python3 tests/test_supervisor_e2e.py
+```
+The script entry points also work from other directories: `python3 /path/to/orch_poc/handoff.py --help`.
