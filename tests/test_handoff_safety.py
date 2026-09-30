@@ -108,7 +108,9 @@ class HandoffSafetyTests(unittest.TestCase):
             self.assertNotIn(source["OPENAI_API_KEY"], log.read_text())
             self.assertEqual(stat.S_IMODE(log.stat().st_mode), 0o600)
             recorded = [json.loads(line) for line in log.read_text().splitlines()]
-            self.assertTrue(all(isinstance(event.get("_handoff_at"), float) for event in recorded))
+            timestamps = [json.loads(line) for line in log.with_suffix(".timestamps.jsonl").read_text().splitlines()]
+            self.assertEqual(len(timestamps), len(recorded))
+            self.assertTrue(all(isinstance(entry.get("at"), float) for entry in timestamps))
 
     def test_activity_keeps_recorded_time_and_legacy_events(self):
         with tempfile.TemporaryDirectory() as directory:

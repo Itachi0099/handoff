@@ -10,6 +10,8 @@ import subprocess
 import tempfile
 import time
 
+import process_runner
+
 
 AGENTS = ("codex", "agy", "claude")
 SECRET_ENV_NAME = re.compile(r"(?:^|_)(?:API_KEY|TOKEN|SECRET|PASSWORD|CREDENTIALS?|ACCESS_KEY|PRIVATE_KEY)(?:_|$)")
@@ -182,7 +184,8 @@ def choose(label, options, default):
     return answer
 
 
-def command(agent, model, effort, workspace, prompt, schema, session_id=None, role="leader"):
+def command(agent, model, effort, workspace, prompt, schema, session_id=None, role="leader",
+            add_dirs=()):
     if agent == "codex":
         args = ["codex", "exec", "--skip-git-repo-check", "-C", str(workspace),
                 "-m", model, "--json"]
@@ -222,6 +225,8 @@ def command(agent, model, effort, workspace, prompt, schema, session_id=None, ro
             args += ["--permission-mode", "acceptEdits", "--permission-prompts", "none"]
         else:
             args += ["--permission-mode", "plan", "--permission-prompts", "none"]
+        for directory in add_dirs:
+            args += ["--add-dir", str(directory)]
         if session_id:
             args += ["--resume", session_id]
         return args, None
@@ -262,36 +267,70 @@ def extract(agent, events, schema, require_session=True):
     return session_id, answer
 
 
-def run(agent, model, effort, workspace, prompt, schema, log, session_id=None, role="leader"):
-    args, stdin_text = command(agent, model, effort, workspace, prompt, schema, session_id, role)
-    events = []
+def run(agent, model, effort, workspace, prompt, schema, log, session_id=None, role="leader",
+        add_dirs=(), timeout=1800, cancel_path=None, metadata=None):
+    args, stdin_text = command(agent, model, effort, workspace, prompt, schema, session_id, role,
+                               add_dirs)
+    session_event = None
+    final_events = []
+    timestamp_path = log.with_suffix(".timestamps.jsonl")
+
+    def collect(line):
+        nonlocal session_event
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            return
+        timestamps.write(json.dumps({"at": time.time()}) + "\n")
+        timestamps.flush()
+        if (agent == "codex" and event.get("type") == "thread.started") or (
+                agent == "claude" and event.get("type") == "system"):
+            session_event = event
+        if (agent == "codex" and event.get("type") == "item.completed" and
+                (event.get("item") or {}).get("type") == "agent_message") or (
+                agent == "agy" and event.get("event") == "result") or (
+                agent == "claude" and event.get("type") == "result"):
+            final_events.append(event)
+            if len(final_events) > 16:
+                del final_events[:-16]
+            if metadata is not None and (event.get("event") == "result" or
+                                         event.get("type") == "result"):
+                raw = event.get("result") or {}
+                if not isinstance(raw, dict):
+                    raw = {}
+                metadata["raw_event"] = event
+                metadata["usage"] = raw.get("usage", event.get("usage", {}))
+                metadata["conversation_id"] = raw.get("conversation_id", event.get("session_id"))
+
     secrets = secret_values()
+    with timestamp_path.open("w") as timestamps:
+        try:
+            returncode = process_runner.run(args, workspace, stdin_text, log,
+                                            log.parent / (log.stem + ".stderr.txt"), collect,
+                                            timeout, cancel_path, env=child_environment(agent))
+        except TypeError:
+            returncode = process_runner.run(args, workspace, stdin_text, log,
+                                            log.parent / (log.stem + ".stderr.txt"), collect,
+                                            timeout, cancel_path)
+    if log.is_file():
+        try:
+            log.chmod(0o600)
+            log.write_text(redact(log.read_text(), secrets))
+            log.chmod(0o600)
+        except OSError:
+            pass
     error_path = log.parent / (log.stem + ".stderr.txt")
-    with private_open(log) as output, private_open(error_path) as error:
-        proc = subprocess.Popen(args, cwd=workspace, stdin=subprocess.PIPE if stdin_text else subprocess.DEVNULL,
-                                stdout=subprocess.PIPE, stderr=error, text=True, bufsize=1,
-                                env=child_environment(agent))
-        if stdin_text:
-            proc.stdin.write(stdin_text)
-            proc.stdin.close()
-        for line in proc.stdout:
-            line = redact(line, secrets)
-            try:
-                event = json.loads(line)
-                events.append(event)
-                if isinstance(event, dict):
-                    output.write(json.dumps({**event, "_handoff_at": time.time()}) + "\n")
-                else:
-                    output.write(line)
-            except json.JSONDecodeError:
-                output.write(line)
-            output.flush()
-        returncode = proc.wait()
-        proc.stdout.close()
-    error_path.write_text(redact(error_path.read_text(), secrets))
-    error_path.chmod(0o600)
+    if error_path.is_file():
+        try:
+            error_path.write_text(redact(error_path.read_text(), secrets))
+            error_path.chmod(0o600)
+        except OSError:
+            pass
     if returncode:
         raise RuntimeError(f"{agent} exited {returncode}; see {log} and {log.stem}.stderr.txt")
+    events = ([session_event] if session_event else []) + final_events
     extracted_id, answer = extract(agent, events, schema,
                                    require_session=(role == "leader" and session_id is None))
+    if isinstance(answer, str):
+        answer = redact(answer, secrets)
     return extracted_id or session_id, answer

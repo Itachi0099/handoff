@@ -119,17 +119,28 @@ def events_from_file(stage, path, limit=100):
     if not path.is_file():
         return []
     events = []
+    timestamp_path = path.with_suffix(".timestamps.jsonl")
+    timestamps = []
+    if timestamp_path.is_file():
+        try:
+            with timestamp_path.open() as stream:
+                timestamps = [json.loads(line).get("at") for line in stream]
+        except (OSError, json.JSONDecodeError):
+            timestamps = []
     try:
         with path.open() as stream:
+            event_index = 0
             for line in stream:
                 try:
                     event = json.loads(line)
-                    normalized = normalize(stage, event)
                 except json.JSONDecodeError:
                     continue
+                normalized = normalize(stage, event)
                 if normalized:
-                    normalized["at"] = event.get("_handoff_at") or event.get("timestamp") or event.get("at")
+                    ts = timestamps[event_index] if event_index < len(timestamps) else None
+                    normalized["at"] = ts or event.get("_handoff_at") or event.get("timestamp") or event.get("at")
                     events.append(normalized)
+                event_index += 1
     except OSError:
         return []
     return events[-limit:]
