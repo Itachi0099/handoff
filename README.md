@@ -12,7 +12,7 @@ Agent subprocesses omit inherited environment variables with credential-like nam
 
 `~/.ezsh/codex-antigravity` is a symlink to this project. `~/.ezsh/load.sh` sources `ezsh-handoff.sh` through that link, defining the `handoff` shell function. Open a new zsh session or reload it once with `source ~/.ezsh/load.sh`.
 
-Run `handoff` with no arguments for guided setup. It shows which of Codex, Antigravity, and Claude Code are installed; asks for lead and worker agents, their models and reasoning effort, the number of parallel workers (1–4), and the task; then shows a summary before starting. Gum provides the menus when installed. Without Gum, the same flow uses numbered terminal prompts. Escape, `q` in the numbered prompts, or declining the final summary exits without starting a run. The no-argument wizard needs an interactive terminal and uses the current directory as its workspace.
+Run `handoff` with no arguments for guided setup. It shows which of Codex, Antigravity, and Claude Code are installed; asks for lead and worker agents, their models and reasoning effort, the number of parallel workers (1–4), and the task; then shows a summary before starting. Completed choices appear in each following prompt's header, so they remain visible while you make the next choice. Gum provides the menus when installed. Without Gum, the same flow uses numbered terminal prompts. Escape, `q` in the numbered prompts, or declining the final summary exits without starting a run. The no-argument wizard needs an interactive terminal and uses the current directory as its workspace.
 
 ```sh
 cd /path/to/your/project
@@ -48,7 +48,14 @@ handoff models agy
 handoff models claude
 ```
 
-The picker reads Antigravity's live `agy models` output and all models in Codex's local model cache, regardless of visibility flag. Claude Code has no noninteractive model listing command; the picker reads aliases from `claude --help` and accepts a full model ID typed manually. Available models may vary by account and change over time.
+Model lists are cached under `${XDG_CACHE_HOME:-~/.cache}/handoff/`. Each lookup checks the CLI's resolved binary path and `--version`; a new binary version automatically refreshes its list. Codex's list also refreshes when its `models_cache.json` changes. Claude Code has no noninteractive model listing command; the picker reads aliases from `claude --help` and accepts a full model ID typed manually. Available models may vary by account and change over time. To force rediscovery or clear a stale list:
+
+```sh
+handoff models agy --refresh
+handoff cache clear agy  # or omit the agent to clear all model lists
+```
+
+The dashboard model API also accepts `refresh=1` for forced rediscovery.
 
 You can also target another project without changing directories: `handoff start "Your task" --workspace /path/to/project`.
 

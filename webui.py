@@ -229,8 +229,9 @@ class Handler(BaseHTTPRequestHandler):
                                 "default_workspace": str(Path.cwd())})
             return
         if path == "/api/models":
-            agent = parse_qs(parsed.query).get("agent", [""])[0]
-            model = parse_qs(parsed.query).get("model", [""])[0]
+            query = parse_qs(parsed.query)
+            agent = query.get("agent", [""])[0]
+            model = query.get("model", [""])[0]
             if agent not in agent_cli.AGENTS:
                 self.json_response({"error": "Unknown agent"}, 400)
                 return
@@ -238,7 +239,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.json_response({"error": agent + " is not installed"}, 400)
                 return
             try:
-                models = agent_cli.models(agent)
+                models = agent_cli.models(agent, refresh=query.get("refresh", [""])[0] == "1")
                 selected_model = model or (models[0][0] if models else "")
                 self.json_response({"models": models,
                                     "efforts": agent_cli.efforts(agent, selected_model)})

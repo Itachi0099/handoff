@@ -283,6 +283,11 @@ def main():
     commands.add_parser("status").add_argument("run", type=Path)
     models_parser = commands.add_parser("models", help="list models exposed by an installed agent CLI")
     models_parser.add_argument("agent", choices=agent_cli.AGENTS)
+    models_parser.add_argument("--refresh", action="store_true",
+                               help="rediscover models and replace the cached list")
+    cache_parser = commands.add_parser("cache", help="manage cached model lists")
+    cache_parser.add_argument("action", choices=("clear",))
+    cache_parser.add_argument("agent", nargs="?", choices=agent_cli.AGENTS)
     web_parser = commands.add_parser("ui", help="serve the local handoff dashboard")
     web_parser.add_argument("--port", type=int, default=8765)
     if len(sys.argv) == 1:
@@ -334,7 +339,7 @@ def main():
             parser.error(str(exc))
     elif args.command == "models":
         try:
-            available = agent_cli.models(args.agent)
+            available = agent_cli.models(args.agent, refresh=args.refresh)
         except (OSError, subprocess.SubprocessError, ValueError, KeyError) as exc:
             parser.error(f"could not list {args.agent} models: {exc}")
         for model_id, name in available:
@@ -342,6 +347,9 @@ def main():
         if args.agent == "claude":
             print("Claude CLI has no model list command; aliases above come from claude --help.",
                   file=sys.stderr)
+    elif args.command == "cache":
+        agent_cli.clear_model_cache(args.agent)
+        print("Cleared " + (args.agent if args.agent else "all") + " model cache")
     elif args.command == "supervise":
         supervise(args.run)
     elif args.command == "ui":

@@ -16,6 +16,17 @@ class Cancelled(Exception):
 class Picker:
     def __init__(self):
         self.gum = shutil.which("gum")
+        self.selections = []
+
+    def header(self, title):
+        if not self.selections:
+            return title
+        return title + "\n" + "\n".join(f"✓ {label}: {value}"
+                                     for label, value in self.selections)
+
+    def record(self, label, value):
+        self.selections.append((label, value))
+        print(f"  ✓ {label}: {value}", flush=True)
 
     def choose(self, title, options, default=None):
         if not options:
@@ -23,9 +34,11 @@ class Picker:
         ordered = sorted(options, key=lambda item: item[0] != default)
         labels = [label for _, label in ordered]
         if self.gum:
-            result = subprocess.run([self.gum, "choose", "--header", title,
-                                     "--height", str(min(len(labels) + 2, 16)), *labels],
-                                    text=True, capture_output=True)
+            height = min(len(labels) + 2, 16,
+                         max(3, shutil.get_terminal_size().lines - len(self.selections) - 4))
+            result = subprocess.run([self.gum, "choose", "--header", self.header(title),
+                                     "--height", str(height), *labels],
+                                    text=True, stdout=subprocess.PIPE)
             if result.returncode:
                 raise Cancelled()
             selected = result.stdout.strip()
@@ -33,7 +46,7 @@ class Picker:
                 if label == selected:
                     return value
             raise Cancelled()
-        print("\n" + title)
+        print("\n" + self.header(title))
         for index, (_, label) in enumerate(ordered, 1):
             print(f"  {index}. {label}")
         while True:
@@ -48,15 +61,15 @@ class Picker:
 
     def text(self, title, default=""):
         if self.gum:
-            args = [self.gum, "input", "--header", title, "--char-limit", "0"]
+            args = [self.gum, "input", "--header", self.header(title), "--char-limit", "0"]
             if default:
                 args += ["--value", default]
-            result = subprocess.run(args, text=True, capture_output=True)
+            result = subprocess.run(args, text=True, stdout=subprocess.PIPE)
             if result.returncode:
                 raise Cancelled()
             return result.stdout.strip()
         suffix = f" [{default}]" if default else ""
-        answer = input(f"{title}{suffix}: ").strip()
+        answer = input(f"{self.header(title)}{suffix}: ").strip()
         return answer or default
 
     def confirm(self, title):
@@ -108,17 +121,25 @@ def setup(workspace):
     agent_options = [(agent, NAMES[agent]) for agent in installed]
     leader = picker.choose("Lead agent · plans and reviews", agent_options,
                            "codex" if "codex" in installed else None)
+    picker.record("Lead agent", NAMES[leader])
     leader_model = select_model(picker, "Lead agent", leader, None)
+    picker.record("Lead model", leader_model)
     leader_effort = select_effort(picker, "Lead agent", leader, leader_model, None)
+    picker.record("Lead effort", leader_effort)
     follower = picker.choose("Worker agent · runs assignments", agent_options,
                              "agy" if "agy" in installed else None)
+    picker.record("Worker agent", NAMES[follower])
     follower_model = select_model(picker, "Worker agent", follower, None)
+    picker.record("Worker model", follower_model)
     follower_effort = select_effort(picker, "Worker agent", follower, follower_model, None)
+    picker.record("Worker effort", follower_effort)
     count = picker.choose("Parallel workers", [(n, f"{n} worker" + ("s" if n > 1 else ""))
                                                 for n in range(1, 5)], 2)
+    picker.record("Parallel workers", count)
     task = picker.text("Task for this workspace")
     if not task:
         raise ValueError("A task is required")
+    picker.record("Task", task)
     print("\nRun summary")
     print(f"  Workspace: {workspace}")
     print(f"  Lead agent: {NAMES[leader]} · {leader_model} · {leader_effort}")

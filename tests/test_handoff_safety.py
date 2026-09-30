@@ -14,6 +14,38 @@ import webui
 
 
 class HandoffSafetyTests(unittest.TestCase):
+    def test_model_cache_refreshes_on_binary_version_change_and_manual_bust(self):
+        with tempfile.TemporaryDirectory() as directory:
+            cache_dir = Path(directory)
+            key = {"executable": "/bin/agy", "version": "1.0"}
+            with mock.patch.object(agent_cli, "MODEL_CACHE_DIR", cache_dir), \
+                 mock.patch.object(agent_cli, "model_cache_key", side_effect=lambda _: dict(key)), \
+                 mock.patch.object(agent_cli, "discover_models", side_effect=[
+                     [("old", "Old")], [("new", "New")], [("forced", "Forced")],
+                     [("after-clear", "After clear")]]) as discover:
+                self.assertEqual(agent_cli.models("agy"), [("old", "Old")])
+                self.assertEqual(agent_cli.models("agy"), [("old", "Old")])
+                self.assertEqual(discover.call_count, 1)
+                key["version"] = "2.0"
+                self.assertEqual(agent_cli.models("agy"), [("new", "New")])
+                self.assertEqual(agent_cli.models("agy", refresh=True), [("forced", "Forced")])
+                agent_cli.clear_model_cache("agy")
+                self.assertEqual(agent_cli.models("agy"), [("after-clear", "After clear")])
+
+    def test_model_cache_key_tracks_codex_source_changes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            source = home / "models_cache.json"
+            source.write_text('{"models": []}')
+            version = mock.Mock(stdout="codex-cli 1.0\n", stderr="")
+            with mock.patch.dict(os.environ, {"CODEX_HOME": str(home)}), \
+                 mock.patch.object(agent_cli.shutil, "which", return_value="/bin/codex"), \
+                 mock.patch.object(agent_cli.subprocess, "run", return_value=version):
+                first = agent_cli.model_cache_key("codex")
+                source.write_text('{"models": [{"slug": "new"}]}')
+                second = agent_cli.model_cache_key("codex")
+            self.assertNotEqual(first, second)
+
     def test_worker_environment_omits_unrelated_credentials(self):
         source = {
             "PATH": "/usr/bin",

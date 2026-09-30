@@ -5,7 +5,9 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
+import tempfile
 import time
 
 
@@ -13,6 +15,7 @@ AGENTS = ("codex", "agy", "claude")
 SECRET_ENV_NAME = re.compile(r"(?:^|_)(?:API_KEY|TOKEN|SECRET|PASSWORD|CREDENTIALS?|ACCESS_KEY|PRIVATE_KEY)(?:_|$)")
 AUTH_ENV = {"codex": {"OPENAI_API_KEY"}, "agy": {"GOOGLE_API_KEY", "GEMINI_API_KEY"},
             "claude": {"ANTHROPIC_API_KEY"}}
+MODEL_CACHE_DIR = Path(os.environ.get("XDG_CACHE_HOME", str(Path.home() / ".cache"))) / "handoff"
 
 
 def child_environment(agent, source=None):
@@ -92,7 +95,58 @@ def efforts(agent, model):
     raise ValueError("Unknown agent: " + agent)
 
 
-def models(agent):
+def model_cache_key(agent):
+    executable = shutil.which(agent)
+    if not executable:
+        raise FileNotFoundError(agent + " is not installed")
+    proc = subprocess.run([executable, "--version"], capture_output=True, text=True,
+                          timeout=5, check=True)
+    version = (proc.stdout or proc.stderr).strip()
+    if not version:
+        raise ValueError(agent + " returned no version")
+    key = {"executable": str(Path(executable).resolve()), "version": version}
+    if agent == "codex":
+        source = Path(os.environ.get("CODEX_HOME", str(Path.home() / ".codex"))) / "models_cache.json"
+        stat = source.stat()
+        key["source"] = str(source.resolve())
+        key["source_mtime_ns"] = stat.st_mtime_ns
+        key["source_size"] = stat.st_size
+    return key
+
+
+def clear_model_cache(agent=None):
+    if agent is not None and agent not in AGENTS:
+        raise ValueError("Unknown agent: " + agent)
+    for name in (agent,) if agent else AGENTS:
+        (MODEL_CACHE_DIR / (name + "-models.json")).unlink(missing_ok=True)
+
+
+def models(agent, refresh=False):
+    if agent not in AGENTS:
+        raise ValueError("Unknown agent: " + agent)
+    key = model_cache_key(agent)
+    cache = MODEL_CACHE_DIR / (agent + "-models.json")
+    if not refresh:
+        try:
+            saved = json.loads(cache.read_text())
+            if saved.get("key") == key and isinstance(saved.get("models"), list):
+                return [tuple(item) for item in saved["models"]]
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
+    available = discover_models(agent)
+    try:
+        MODEL_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile("w", dir=MODEL_CACHE_DIR, prefix=agent + "-",
+                                         delete=False) as output:
+            temporary = Path(output.name)
+            json.dump({"key": key, "models": available}, output)
+        temporary.replace(cache)
+    except OSError:
+        pass
+    return available
+
+
+def discover_models(agent):
     if agent == "agy":
         proc = subprocess.run(["agy", "models"], capture_output=True, text=True,
                               timeout=30, check=True)
