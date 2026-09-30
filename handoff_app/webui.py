@@ -10,6 +10,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from urllib.parse import parse_qs, urlparse
 import uuid
@@ -20,6 +21,11 @@ from . import handoff
 
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = Path.home() / ".local" / "state" / "codex-antigravity" / "runs.jsonl"
+# Run actions capture output with contextlib.redirect_stdout, which swaps the process-wide
+# sys.stdout, so they must not overlap across request threads.
+ACTION_LOCK = threading.Lock()
+
+
 def read_json(path):
     try:
         return json.loads(path.read_text())
@@ -213,6 +219,8 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        if not self.check_host():
+            return
         parsed = urlparse(self.path)
         path = parsed.path
         if path == "/":
@@ -356,11 +364,19 @@ class Handler(BaseHTTPRequestHandler):
         rows.sort(key=lambda row: row["started_at"], reverse=True)
         return rows
 
-    def check_security(self):
-        origin = self.headers.get("Origin")
+    def check_host(self):
+        # Reject DNS-rebinding requests: a hostile page that resolves to 127.0.0.1 still
+        # sends its own name in Host, and must not read runs, diffs or account details.
         host = self.headers.get("Host", "")
         if host.split(":", 1)[0] not in ("127.0.0.1", "localhost"):
             self.json_response({"error": "Localhost requests only"}, 403)
+            return False
+        return True
+
+    def check_security(self):
+        origin = self.headers.get("Origin")
+        host = self.headers.get("Host", "")
+        if not self.check_host():
             return False
         if origin and origin != "http://" + host:
             self.json_response({"error": "Cross-origin requests are blocked"}, 403)
@@ -404,15 +420,11 @@ class Handler(BaseHTTPRequestHandler):
             if not run:
                 self.json_response({"error": "Run not found"}, 404)
                 return
-            if action == "apply":
-                self.handle_apply_run(run, body)
-                return
-            if action == "discard":
-                self.handle_discard_run(run, body)
-                return
-            if action == "cancel":
-                self.handle_cancel_run(run, body)
-                return
+            handler = {"apply": self.handle_apply_run, "discard": self.handle_discard_run,
+                       "cancel": self.handle_cancel_run}[action]
+            with ACTION_LOCK:
+                handler(run, body)
+            return
 
         self.json_response({"error": "Not found"}, 404)
 
@@ -549,6 +561,8 @@ class Handler(BaseHTTPRequestHandler):
             if any(not isinstance(model, str) or not model.strip() or len(model) > 200
                    for model in models):
                 raise ValueError("Choose a model for each agent")
+            for model in models:
+                handoff.validate_agent_value("model", model)
             efforts = (body.get("leader_effort", "default"),
                        body.get("follower_effort", "default"))
             for agent, model, effort in zip((leader, follower), models, efforts):

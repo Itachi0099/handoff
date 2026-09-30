@@ -58,6 +58,14 @@ def _stop_group(proc):
 
 
 
+def _private_binary(path):
+    """Open for writing with owner-only permissions from creation: agent output can contain
+    credentials until agent_cli redacts it after the run."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.fchmod(fd, 0o600)  # O_CREAT does not change the mode of an existing file
+    return os.fdopen(fd, "wb")
+
+
 def get_process_start_time(pid: int) -> str | None:
     """Portable process start time lookup using ps -o lstart= -p <pid>."""
     try:
@@ -100,7 +108,7 @@ def run(args, cwd, stdin_text, stdout_path, stderr_path, on_line, timeout,
         if stdin_text:
             proc.stdin.write(stdin_text.encode())
             proc.stdin.close()
-        with stdout_path.open("wb") as stdout, stderr_path.open("wb") as stderr:
+        with _private_binary(stdout_path) as stdout, _private_binary(stderr_path) as stderr:
             streams = {"stdout": stdout, "stderr": stderr}
             while selector.get_map():
                 now = time.monotonic()

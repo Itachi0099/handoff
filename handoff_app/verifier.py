@@ -11,6 +11,8 @@ import subprocess
 import time
 from typing import Any, Dict, List, Optional, Union
 
+from . import agent_cli
+
 
 logger = logging.getLogger("handoff.verifier")
 
@@ -114,8 +116,8 @@ def detect_verification_command(cwd: Union[Path, str]) -> Optional[str]:
     2. Python test configuration / tests directory:
        - If pytest configuration exists (pytest.ini, pyproject.toml with [tool.pytest] or pytest in setup.cfg):
          returns 'pytest'.
-       - Otherwise, if python tests exist (tests/ directory, test/ directory, setup.cfg, or pyproject.toml):
-         returns 'python3 -m unittest discover tests'.
+       - Otherwise, if a tests/ (or else test/) directory exists:
+         returns 'python3 -m unittest discover <that directory>'.
     3. Cargo / Rust:
        - If Cargo.toml exists: returns 'cargo test'.
     
@@ -169,8 +171,11 @@ def detect_verification_command(cwd: Union[Path, str]) -> Optional[str]:
     if has_pytest_config:
         return "pytest"
 
-    if tests_dir.is_dir() or test_dir.is_dir() or pyproject_toml.is_file() or setup_cfg.is_file():
-        return "python3 -m unittest discover tests"
+    # Discover only a directory that exists: `unittest discover tests` without tests/ fails,
+    # which would mark every worker failed for a reason unrelated to its change.
+    for directory in (tests_dir, test_dir):
+        if directory.is_dir():
+            return f"python3 -m unittest discover {directory.name}"
 
     # 3. Cargo
     cargo_toml = path / "Cargo.toml"
@@ -227,6 +232,8 @@ def run_verification(
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             start_new_session=True,
+            # The suite runs code workers just wrote; give it no more credentials than an agent.
+            env=agent_cli.child_environment(None),
         )
     except Exception as exc:
         duration = time.monotonic() - start_time

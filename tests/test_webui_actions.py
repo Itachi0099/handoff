@@ -107,6 +107,16 @@ class WebUIActionsTestCase(unittest.TestCase):
         self.assertEqual(status, 403)
         self.assertIn("Localhost requests only", json.loads(body)["error"])
 
+    def test_get_rejects_rebinding_host(self):
+        run = self.make_run("run-sec-get", final_patch="secret diff")
+        for path in ("/api/runs", f"/api/runs/{run.name}", f"/api/runs/{run.name}/diff",
+                     "/api/options"):
+            status, _, body = self.make_request("GET", path, headers={"Host": "evil.attacker.com:8765"})
+            self.assertEqual(status, 403, path)
+            self.assertNotIn(b"secret diff", body)
+        status, _, _ = self.make_request("GET", "/api/runs")
+        self.assertEqual(status, 200)
+
     def test_origin_header_enforcement(self):
         run = self.make_run("run-sec-2", final_patch="diff")
         # Cross origin

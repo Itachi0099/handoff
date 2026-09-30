@@ -2,7 +2,9 @@
 """One leader plan, concurrent followers, one leader resume."""
 
 import argparse
+from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor, as_completed
+import fcntl
 import json
 from pathlib import Path
 import re
@@ -32,6 +34,9 @@ REGISTRY = Path.home() / ".local" / "state" / "codex-antigravity" / "runs.jsonl"
 DASHBOARD_URL = "http://127.0.0.1:8765"
 ACTIVE_STATUSES = ("launching", "planning", "delegated", "preparing", "workers_running",
                    "merging", "resuming")
+# No leading "-" (would read as a CLI flag), whitespace, quotes or backslashes.
+MODEL_VALUE = re.compile(r"[^\s\-\"'\\][^\s\"'\\]{0,199}")
+EFFORT_VALUE = re.compile(r"[a-z][a-z0-9_-]{0,31}")
 WORKER_ARTIFACT = re.compile(r"\.handoff[/\\](?:[^/\\]+[/\\])?runs[/\\][^/\\]+[/\\]workers[/\\](\d{2})(?:[/\\]|$)")
 
 
@@ -90,20 +95,52 @@ def ensure_dashboard():
     print(f"Dashboard did not start; see {log_path}", file=sys.stderr)
 
 
+def validate_agent_value(kind, value):
+    """Model IDs and efforts are interpolated into agent argv and Codex's TOML config."""
+    if value is None:
+        return
+    pattern = EFFORT_VALUE if kind == "effort" else MODEL_VALUE
+    if not isinstance(value, str) or not pattern.fullmatch(value):
+        raise ValueError(f"Invalid {kind}: {value!r}")
+
+
+def fail_launch(workspace, run_id, exc):
+    """A dashboard launch pre-creates state.json as launching; do not leave it there when
+    start() fails before planning begins."""
+    try:
+        if not run_id or str(uuid.UUID(run_id)) != run_id:
+            return
+        state_path = workspace / ".handoff" / "runs" / run_id / "state.json"
+        state = json.loads(state_path.read_text())
+    except (ValueError, OSError):
+        return
+    if state.get("status") == "launching":
+        state.update(status="failed", error=str(exc) or type(exc).__name__,
+                     completed_at=time.time())
+        save(state_path, state)
+
+
 def start(task, count, workspace=None, leader=None, follower=None,
           leader_model=None, follower_model=None, leader_effort=None, follower_effort=None,
           run_id=None, in_place=False, verify_cmd=None):
     workspace = Path(workspace or Path.cwd()).expanduser().resolve()
     leader = leader or DEFAULTS["leader"]
     follower = follower or DEFAULTS["follower"]
-    model = leader_model or next((item[0] for item in agent_cli.models(leader)), None)
-    worker_model = follower_model or next((item[0] for item in agent_cli.models(follower)), None)
-    if not model or not worker_model:
-        raise ValueError("Select models with --leader-model and --follower-model (see handoff models)")
-    effort = None if leader_effort == "default" else leader_effort
-    follower_effort = None if follower_effort == "default" else follower_effort
-    if run_id and str(uuid.UUID(run_id)) != run_id:
-        raise ValueError("Invalid run ID")
+    try:
+        model = leader_model or next((item[0] for item in agent_cli.models(leader)), None)
+        worker_model = follower_model or next((item[0] for item in agent_cli.models(follower)), None)
+        if not model or not worker_model:
+            raise ValueError("Select models with --leader-model and --follower-model (see handoff models)")
+        effort = None if leader_effort == "default" else leader_effort
+        follower_effort = None if follower_effort == "default" else follower_effort
+        for kind, value in (("model", model), ("model", worker_model),
+                            ("effort", effort), ("effort", follower_effort)):
+            validate_agent_value(kind, value)
+        if run_id and str(uuid.UUID(run_id)) != run_id:
+            raise ValueError("Invalid run ID")
+    except Exception as exc:
+        fail_launch(workspace, run_id, exc)
+        raise
     run = workspace / ".handoff" / "runs" / (run_id or str(uuid.uuid4()))
     if run_id and (run / "state.json").is_file():
         existing = json.loads((run / "state.json").read_text())
@@ -494,7 +531,26 @@ def load_finished(run):
     return state_path, state, isolation.Base.from_dict(state["isolation"])
 
 
+@contextmanager
+def action_lock(run):
+    """Serialize apply and discard of one run across CLI and dashboard processes."""
+    with (Path(run) / "action.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ValueError("another apply or discard is in progress for this run") from None
+        try:
+            yield
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)
+
+
 def apply_run(run, dry_run=False, keep=False):
+    with action_lock(run):
+        return _apply_run(run, dry_run, keep)
+
+
+def _apply_run(run, dry_run=False, keep=False):
     state_path, state, base = load_finished(run)
     changes = state.get("changes") or {}
     if changes.get("state") != "pending_apply":
@@ -526,6 +582,11 @@ def apply_run(run, dry_run=False, keep=False):
 
 
 def discard_run(run):
+    with action_lock(run):
+        _discard_run(run)
+
+
+def _discard_run(run):
     state_path, state, base = load_finished(run)
     isolation.cleanup(base)
     changes = state.setdefault("changes", {})

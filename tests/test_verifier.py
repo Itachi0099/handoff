@@ -144,6 +144,14 @@ class TestVerifier(unittest.TestCase):
         cmd = detect_verification_command(self.workspace)
         self.assertEqual(cmd, "python3 -m unittest discover tests")
 
+    def test_detect_python_uses_existing_test_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "pyproject.toml").write_text("[project]\nname = 'x'\n")
+            self.assertIsNone(verifier.detect_verification_command(tmp))
+            Path(tmp, "test").mkdir()
+            self.assertEqual(verifier.detect_verification_command(tmp),
+                             "python3 -m unittest discover test")
+
     def test_detect_cargo_toml(self):
         cargo = self.workspace / "Cargo.toml"
         cargo.write_text("[package]\nname = 'test'\n")

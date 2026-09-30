@@ -112,6 +112,72 @@ class HandoffSafetyTests(unittest.TestCase):
             self.assertEqual(len(timestamps), len(recorded))
             self.assertTrue(all(isinstance(entry.get("at"), float) for entry in timestamps))
 
+    def test_non_object_json_line_does_not_abort_agent_run(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            script = ("import json; print(123); print('\"text\"'); "
+                      "print(json.dumps({'type': 'system', 'session_id': 's'})); "
+                      "print(json.dumps({'type': 'result', 'result': 'done', 'session_id': 's'}))")
+            with mock.patch.object(agent_cli, "command",
+                                   return_value=([sys.executable, "-c", script], None)):
+                self.assertEqual(agent_cli.run("claude", "m", None, root, "p", None,
+                                               root / "events.jsonl"), ("s", "done"))
+
+    def test_agent_logs_are_private_while_running(self):
+        from handoff_app import process_runner
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            modes = []
+            process_runner.run([sys.executable, "-c", "print('{}')"], root, None,
+                               root / "events.jsonl", root / "events.stderr.txt",
+                               lambda _line: modes.extend(
+                                   stat.S_IMODE((root / name).stat().st_mode)
+                                   for name in ("events.jsonl", "events.stderr.txt")), 10)
+            self.assertEqual(modes, [0o600, 0o600])
+
+    def test_verification_environment_omits_credentials(self):
+        from handoff_app import verifier
+        with tempfile.TemporaryDirectory() as directory, \
+             mock.patch.dict(os.environ, {"OPENAI_API_KEY": "sk-verify-secret",
+                                          "HANDOFF_TEST_PLAIN": "kept"}):
+            result = verifier.run_verification(
+                directory, command=sys.executable + " -c \"import os; print(sorted(os.environ))\"")
+            self.assertTrue(result.passed)
+            self.assertNotIn("OPENAI_API_KEY", result.stdout)
+            self.assertIn("HANDOFF_TEST_PLAIN", result.stdout)
+
+    def test_agent_values_reject_flag_and_config_injection(self):
+        for value in ("gpt-6-luna", "claude-opus-5-5[1m]", "models/gemini-3"):
+            handoff.validate_agent_value("model", value)
+        handoff.validate_agent_value("effort", "xhigh")
+        for kind, value in (("model", "--dangerously-bypass"), ("model", "a b"),
+                            ("effort", 'high" sandbox_mode="danger'), ("effort", "-x")):
+            with self.assertRaises(ValueError):
+                handoff.validate_agent_value(kind, value)
+
+    def test_failed_launch_does_not_stay_launching(self):
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Path(directory)
+            run_id = "00000000-0000-0000-0000-00000000abcd"
+            state_path = workspace / ".handoff" / "runs" / run_id / "state.json"
+            state_path.parent.mkdir(parents=True)
+            state_path.write_text(json.dumps({"status": "launching"}))
+            with mock.patch.object(agent_cli, "models", side_effect=OSError("no models")):
+                with self.assertRaises(OSError):
+                    handoff.start("task", 1, workspace, "codex", "agy", run_id=run_id)
+            state = json.loads(state_path.read_text())
+            self.assertEqual(state["status"], "failed")
+            self.assertIn("no models", state["error"])
+
+    def test_concurrent_apply_is_refused(self):
+        with tempfile.TemporaryDirectory() as directory:
+            run = Path(directory)
+            with handoff.action_lock(run):
+                with self.assertRaisesRegex(ValueError, "in progress"):
+                    handoff.apply_run(run)
+                with self.assertRaisesRegex(ValueError, "in progress"):
+                    handoff.discard_run(run)
+
     def test_activity_keeps_recorded_time_and_legacy_events(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "events.jsonl"

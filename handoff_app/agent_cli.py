@@ -21,9 +21,10 @@ MODEL_CACHE_DIR = Path(os.environ.get("XDG_CACHE_HOME", str(Path.home() / ".cach
 
 
 def child_environment(agent, source=None):
-    """Pass CLI authentication through, but omit unrelated inherited credentials."""
+    """Pass CLI authentication through, but omit unrelated inherited credentials.
+    agent=None passes no CLI authentication (for commands that are not agents)."""
     source = os.environ if source is None else source
-    allowed = AUTH_ENV[agent] | {name.strip() for name in
+    allowed = (AUTH_ENV[agent] if agent else set()) | {name.strip() for name in
                                  source.get("HANDOFF_PASSTHROUGH_ENV", "").split(",") if name.strip()}
     return {name: value for name, value in source.items()
             if not SECRET_ENV_NAME.search(name) or name in allowed}
@@ -281,6 +282,8 @@ def run(agent, model, effort, workspace, prompt, schema, log, session_id=None, r
             event = json.loads(line)
         except json.JSONDecodeError:
             return
+        if not isinstance(event, dict):
+            return
         timestamps.write(json.dumps({"at": time.time()}) + "\n")
         timestamps.flush()
         if (agent == "codex" and event.get("type") == "thread.started") or (
@@ -303,15 +306,10 @@ def run(agent, model, effort, workspace, prompt, schema, log, session_id=None, r
                 metadata["conversation_id"] = raw.get("conversation_id", event.get("session_id"))
 
     secrets = secret_values()
-    with timestamp_path.open("w") as timestamps:
-        try:
-            returncode = process_runner.run(args, workspace, stdin_text, log,
-                                            log.parent / (log.stem + ".stderr.txt"), collect,
-                                            timeout, cancel_path, env=child_environment(agent))
-        except TypeError:
-            returncode = process_runner.run(args, workspace, stdin_text, log,
-                                            log.parent / (log.stem + ".stderr.txt"), collect,
-                                            timeout, cancel_path)
+    with private_open(timestamp_path) as timestamps:
+        returncode = process_runner.run(args, workspace, stdin_text, log,
+                                        log.parent / (log.stem + ".stderr.txt"), collect,
+                                        timeout, cancel_path, env=child_environment(agent))
     if log.is_file():
         try:
             log.chmod(0o600)
