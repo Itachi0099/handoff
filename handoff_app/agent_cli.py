@@ -208,7 +208,7 @@ def command(agent, model, effort, workspace, prompt, schema, session_id=None, ro
         if role == "follower":
             args += ["--mode", "accept-edits", "--dangerously-skip-permissions"]
         else:
-            args += ["--mode", "plan"]
+            args += ["--mode", "plan", "--dangerously-skip-permissions"]
         if effort:
             args += ["--effort", effort]
         if session_id:
