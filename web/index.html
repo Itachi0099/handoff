@@ -250,7 +250,7 @@
       if(layout&&window.matchMedia('(min-width: 1061px)').matches)setSplit(layout,splitWidth);
     });
     const names={codex:'Codex',agy:'Antigravity',claude:'Claude Code'};
-    const icons={codex:'/assets/agent-codex.png',agy:'/assets/agent-antigravity.png',claude:'/assets/agent-claude.svg'};
+    const icons={codex:'/assets/agent-codex.svg',agy:'/assets/agent-antigravity.svg',claude:'/assets/agent-claude.svg'};
     const el=(tag,cls,text)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=String(text);return node;};
     function agentChip(agent){const chip=el('span','agent-chip');if(icons[agent]){const img=el('img');img.src=icons[agent];img.alt='';chip.append(img);}chip.append(el('span','',names[agent]||agent||'Agent'));return chip;}
     const short=value=>(value||'').split('/').filter(Boolean).pop()||value||'';

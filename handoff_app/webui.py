@@ -218,9 +218,9 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
-        assets = {"/assets/agent-codex.png": "image/png",
+        assets = {"/assets/agent-codex.svg": "image/svg+xml",
                   "/assets/agent-claude.svg": "image/svg+xml",
-                  "/assets/agent-antigravity.png": "image/png"}
+                  "/assets/agent-antigravity.svg": "image/svg+xml"}
         if path in assets:
             body = (ROOT / "web" / path.lstrip("/")).read_bytes()
             self.send_response(200)
