@@ -2,7 +2,9 @@
 """Local dashboard and launcher for handoff runs."""
 
 import argparse
+import contextlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import io
 import json
 from pathlib import Path
 import shutil
@@ -13,6 +15,7 @@ from urllib.parse import parse_qs, urlparse
 import uuid
 
 from . import agent_cli
+from . import handoff
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -171,9 +174,11 @@ def detail(run):
 
 
 def fingerprint(run, state):
-    paths = [run / "state.json", run / "plan.json", run / "aggregate.json", run / "final.txt"]
+    paths = [run / "state.json", run / "plan.json", run / "aggregate.json", run / "final.txt", run / "final.patch"]
     paths += [path for _, path in stages(run, state)]
     paths += [run / "workers" / worker.get("id", "") / "result.json"
+              for worker in state.get("workers", [])]
+    paths += [run / "workers" / worker.get("id", "") / "diff.patch"
               for worker in state.get("workers", [])]
     result = []
     for path in paths:
@@ -272,6 +277,65 @@ class Handler(BaseHTTPRequestHandler):
             if len(parts) == 4 and parts[3] == "stream":
                 self.stream(run)
                 return
+            if parts[3] == "diff":
+                query = parse_qs(parsed.query)
+                worker = query.get("worker", [None])[0]
+                if len(parts) == 5:
+                    if worker is not None and worker != parts[4]:
+                        self.json_response({"error": "Conflicting worker selector"}, 400)
+                        return
+                    worker = parts[4]
+                elif len(parts) > 5:
+                    self.json_response({"error": "Not found"}, 404)
+                    return
+
+                if worker is not None:
+                    if not (isinstance(worker, str) and len(worker) == 2 and worker.isdigit()):
+                        self.json_response({"error": "Worker ID must be two digits, for example 01"}, 400)
+                        return
+                    diff_file = run / "workers" / worker / "diff.patch"
+                else:
+                    state = read_json(run / "state.json") or {}
+                    changes_patch = (state.get("changes") or {}).get("patch")
+                    diff_file = Path(changes_patch) if changes_patch else run / "final.patch"
+
+                try:
+                    resolved_patch = diff_file.resolve()
+                    resolved_run = run.resolve()
+                    if not resolved_patch.is_relative_to(resolved_run):
+                        self.json_response({"error": "Path traversal detected"}, 400)
+                        return
+                except (ValueError, RuntimeError):
+                    self.json_response({"error": "Invalid patch path"}, 400)
+                    return
+
+                if not resolved_patch.is_file():
+                    self.json_response({"error": f"Patch not found: {diff_file.name}"}, 404)
+                    return
+
+                try:
+                    patch_text = resolved_patch.read_text(errors="replace")
+                except OSError as exc:
+                    self.json_response({"error": f"Could not read patch: {exc}"}, 500)
+                    return
+
+                if self.headers.get("Accept") == "text/plain":
+                    body = patch_text.encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/plain; charset=utf-8")
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+
+                self.json_response({
+                    "diff": patch_text,
+                    "worker": worker,
+                    "path": str(resolved_patch),
+                    "filename": resolved_patch.name
+                })
+                return
         self.json_response({"error": "Not found"}, 404)
 
     def list_runs(self):
@@ -292,21 +356,21 @@ class Handler(BaseHTTPRequestHandler):
         rows.sort(key=lambda row: row["started_at"], reverse=True)
         return rows
 
-    def do_POST(self):
-        if urlparse(self.path).path != "/api/runs":
-            self.json_response({"error": "Not found"}, 404)
-            return
+    def check_security(self):
         origin = self.headers.get("Origin")
         host = self.headers.get("Host", "")
         if host.split(":", 1)[0] not in ("127.0.0.1", "localhost"):
             self.json_response({"error": "Localhost requests only"}, 403)
-            return
+            return False
         if origin and origin != "http://" + host:
             self.json_response({"error": "Cross-origin requests are blocked"}, 403)
-            return
+            return False
         if self.headers.get("Content-Type", "").split(";", 1)[0] != "application/json":
             self.json_response({"error": "Expected application/json"}, 415)
-            return
+            return False
+        return True
+
+    def read_json_body(self):
         try:
             size = int(self.headers.get("Content-Length", "0"))
             if size < 1 or size > 65536:
@@ -314,6 +378,156 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(size))
             if not isinstance(body, dict):
                 raise ValueError("Expected a JSON object")
+            return body
+        except (ValueError, TypeError, json.JSONDecodeError) as exc:
+            self.json_response({"error": str(exc)}, 400)
+            return None
+
+    def do_POST(self):
+        if not self.check_security():
+            return
+        body = self.read_json_body()
+        if body is None:
+            return
+
+        parsed = urlparse(self.path)
+        path = parsed.path
+        if path == "/api/runs":
+            self.handle_create_run(body)
+            return
+
+        parts = path.strip("/").split("/")
+        if len(parts) == 4 and parts[0] == "api" and parts[1] == "runs" and parts[3] in ("apply", "discard", "cancel"):
+            run_id = parts[2]
+            action = parts[3]
+            run = run_paths().get(run_id)
+            if not run:
+                self.json_response({"error": "Run not found"}, 404)
+                return
+            if action == "apply":
+                self.handle_apply_run(run, body)
+                return
+            if action == "discard":
+                self.handle_discard_run(run, body)
+                return
+            if action == "cancel":
+                self.handle_cancel_run(run, body)
+                return
+
+        self.json_response({"error": "Not found"}, 404)
+
+    def handle_apply_run(self, run, body):
+        extra_keys = set(body.keys()) - {"dry_run", "keep"}
+        if extra_keys:
+            self.json_response({"error": f"Unexpected field(s): {', '.join(sorted(extra_keys))}"}, 400)
+            return
+        dry_run = body.get("dry_run", False)
+        keep = body.get("keep", False)
+        if type(dry_run) is not bool:
+            self.json_response({"error": "dry_run must be a boolean"}, 400)
+            return
+        if type(keep) is not bool:
+            self.json_response({"error": "keep must be a boolean"}, 400)
+            return
+
+        stdout_buf = io.StringIO()
+        apply_result = None
+        try:
+            with contextlib.redirect_stdout(stdout_buf):
+                res = handoff.apply_run(run, dry_run=dry_run, keep=keep)
+                if isinstance(res, dict):
+                    apply_result = res
+        except ValueError as exc:
+            self.json_response({"error": str(exc)}, 409)
+            return
+        except SystemExit as exc:
+            captured = stdout_buf.getvalue().strip()
+            res = {}
+            if captured:
+                try:
+                    res = json.loads(captured)
+                except Exception:
+                    pass
+            self.json_response({
+                "error": str(exc),
+                "applied": False,
+                "clean": res.get("clean", False),
+                "conflicts": res.get("conflicts", []),
+                "dry_run": False,
+                "result": res
+            }, 409)
+            return
+        except Exception as exc:
+            self.json_response({"error": str(exc)}, 500)
+            return
+
+        captured = stdout_buf.getvalue().strip()
+        captured_result = {}
+        if captured:
+            try:
+                captured_result = json.loads(captured)
+            except Exception:
+                pass
+
+        state = read_json(run / "state.json") or {}
+        changes = state.get("changes") or {}
+        apply_result = apply_result or captured_result or changes.get("apply_result") or {}
+
+        applied = apply_result.get("applied", False) if dry_run else apply_result.get("applied", True)
+        clean = apply_result.get("clean", False)
+        conflicts = apply_result.get("conflicts", [])
+
+        self.json_response({
+            "ok": True,
+            "dry_run": dry_run,
+            "applied": applied,
+            "clean": clean,
+            "conflicts": conflicts,
+            "state": changes.get("state"),
+            "result": apply_result
+        }, 200)
+
+    def handle_discard_run(self, run, body):
+        if body:
+            self.json_response({"error": "discard takes no parameters"}, 400)
+            return
+        stdout_buf = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(stdout_buf):
+                handoff.discard_run(run)
+        except ValueError as exc:
+            self.json_response({"error": str(exc)}, 409)
+            return
+        except Exception as exc:
+            self.json_response({"error": str(exc)}, 500)
+            return
+        state = read_json(run / "state.json") or {}
+        self.json_response({"ok": True, "status": "discarded", "id": run.name, "changes": state.get("changes")}, 200)
+
+    def handle_cancel_run(self, run, body):
+        extra_keys = set(body.keys()) - {"force"}
+        if extra_keys:
+            self.json_response({"error": f"Unexpected field(s): {', '.join(sorted(extra_keys))}"}, 400)
+            return
+        force = body.get("force", False)
+        if type(force) is not bool:
+            self.json_response({"error": "force must be a boolean"}, 400)
+            return
+        stdout_buf = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(stdout_buf):
+                handoff.cancel_run(run, force=force)
+        except ValueError as exc:
+            self.json_response({"error": str(exc)}, 409)
+            return
+        except Exception as exc:
+            self.json_response({"error": str(exc)}, 500)
+            return
+        state = read_json(run / "state.json") or {}
+        self.json_response({"ok": True, "status": state.get("status", "cancelled"), "id": run.name}, 200)
+
+    def handle_create_run(self, body):
+        try:
             task = body.get("task", "")
             if not isinstance(task, str) or not task.strip() or len(task) > 20000:
                 raise ValueError("Enter a task (up to 20000 characters)")
@@ -340,7 +554,7 @@ class Handler(BaseHTTPRequestHandler):
             for agent, model, effort in zip((leader, follower), models, efforts):
                 if effort not in ["default"] + agent_cli.efforts(agent, model):
                     raise ValueError(f"Invalid effort for {agent}: {effort}")
-        except (ValueError, TypeError, json.JSONDecodeError) as exc:
+        except (ValueError, TypeError) as exc:
             self.json_response({"error": str(exc)}, 400)
             return
         run_id = str(uuid.uuid4())

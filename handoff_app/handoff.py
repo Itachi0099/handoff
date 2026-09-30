@@ -16,6 +16,7 @@ import uuid
 from . import agent_cli
 from . import interactive
 from . import isolation
+from . import journal
 from . import process_runner
 from . import run_control
 from . import verifier
@@ -141,6 +142,7 @@ def start(task, count, workspace=None, leader=None, follower=None,
               "Do not make file changes in this planning turn. Task: " + task)
     try:
         with run_control.RunOwner(run, "planning"):
+            journal.record_step(run, "PLAN", "STARTED")
             thread_id, plan = agent_cli.run(leader, model, effort, workspace, prompt,
                                             ROOT / "schemas" / "handoff.schema.json", run / "plan.jsonl",
                                             timeout=DEFAULT_PLAN_TIMEOUT,
@@ -167,7 +169,7 @@ def start(task, count, workspace=None, leader=None, follower=None,
                     raise ValueError("Codex lead recorded research without inspecting the workspace")
             if len(workers) != count or any(not all(isinstance(w.get(k), str) and w[k].strip()
                                                      for k in ("title", "worker_prompt", "success_criterion"))
-                                                for w in workers):
+                                                 for w in workers):
                 raise ValueError(f"Expected {count} complete worker assignments")
             state["leader_session_id"] = thread_id
             state["thread_id"] = thread_id
@@ -176,6 +178,7 @@ def start(task, count, workspace=None, leader=None, follower=None,
                                   "status": "pending"} for i, worker in enumerate(workers, 1)]
             save(run / "plan.json", plan)
             save(state_path, state)
+            journal.record_step(run, "PLAN", "COMPLETED")
         with (run / "runner.stdout.txt").open("w") as stdout, \
              (run / "runner.stderr.txt").open("w") as stderr:
             supervisor = subprocess.Popen([sys.executable, str(ROOT / "handoff.py"), "supervise", str(run)],
@@ -189,6 +192,7 @@ def start(task, count, workspace=None, leader=None, follower=None,
         state["error"] = str(exc) or type(exc).__name__
         state["completed_at"] = time.time()
         save(state_path, state)
+        journal.record_step(run, "PLAN", "FAILED", metadata={"error": state["error"]})
         raise
 
 
@@ -207,6 +211,7 @@ def run_worker(run, assignment, worker_id, agent, model, effort, workspace, base
             assignment_prompt = assignment_prompt.replace(original, str(workspace))
     (directory / "prompt.txt").write_text(assignment_prompt + "\n")
     started_at = time.time()
+    journal.record_step(run, "WORKER_EXEC", "STARTED", worker_id=worker_id)
     prompt = (assignment_prompt + "\n\nWork only in this directory: "
               f"{workspace}. File paths in the assignment are relative to it. You may edit "
               "files here to complete the assignment. Do not read or modify files outside it. "
@@ -266,6 +271,11 @@ def run_worker(run, assignment, worker_id, agent, model, effort, workspace, base
             record["error"] = "; ".join(filter(None, [record.get("error"),
                                                       f"could not capture changes: {exc}"]))
     save(directory / "result.json", record)
+    if record["status"] == "completed":
+        journal.record_step(run, "WORKER_EXEC", "COMPLETED", worker_id=worker_id)
+    else:
+        journal.record_step(run, "WORKER_EXEC", "FAILED", worker_id=worker_id,
+                            metadata={"error": record.get("error", "worker failed")})
     return record
 
 
@@ -301,16 +311,21 @@ def integrate_changes(run, state, base, aggregate):
     completed = [w for w in aggregate["workers"] if w["status"] == "completed" and w.get("commit")]
     integration = isolation.integrate(base, [{"name": "w" + w["id"], "commit": w["commit"],
                                               "files_changed": w["files_changed"]}
-                                             for w in completed])
+                                             for w in completed],
+                                      resolver_agent=state.get("leader"),
+                                      resolver_model=state.get("leader_model"),
+                                      resolver_effort=state.get("leader_effort"))
     patch = isolation.export_patch(base, integration["head"], run / "final.patch")
     excluded = [w["id"] for w in aggregate["workers"] if w not in completed]
     integration.update(final_patch=patch["patch"], shortstat=patch["shortstat"],
                        excluded_failed_workers=excluded,
                        workspace_drift=isolation.drift(base))
     aggregate["integration"] = integration
+    merged_all = integration["merged"] + integration.get("merged_with_resolution", [])
     state["changes"] = {"state": "pending_apply" if patch["bytes"] else "none",
                         "patch": patch["patch"], "shortstat": patch["shortstat"],
-                        "merged": integration["merged"],
+                        "merged": merged_all,
+                        "merged_with_resolution": integration.get("merged_with_resolution", []),
                         "conflicts": sorted(integration["conflicts"]),
                         "excluded_failed_workers": excluded,
                         "workspace_drift": integration["workspace_drift"]}
@@ -335,7 +350,9 @@ def _supervise(run, state):
         save(state_path, state)
         if run_control.cancel_requested(run):
             raise process_runner.CancelledError("cancelled before workers started")
+        journal.record_step(run, "PREPARE", "STARTED")
         base, cwds = prepare_isolation(run, state, workspace, len(assignments))
+        journal.record_step(run, "PREPARE", "COMPLETED")
         state["status"] = "workers_running"
         state["workers_started_at"] = time.time()
         for worker in state["workers"]:
@@ -364,12 +381,17 @@ def _supervise(run, state):
         if base:
             state["status"] = "merging"
             save(state_path, state)
+            journal.record_step(run, "MERGE", "STARTED")
             integration = integrate_changes(run, state, base, aggregate)
+            journal.record_step(run, "MERGE", "COMPLETED",
+                                metadata={"conflicts": integration.get("conflicts", []),
+                                          "merged": integration.get("merged", [])})
         save(run / "aggregate.json", aggregate)
         state["status"] = "resuming"
         state["workers_finished_at"] = time.time()
         save(state_path, state)
         review_workspace = Path(integration["cwd"]) if integration else workspace
+        journal.record_step(run, "VERIFY", "STARTED")
         integration_v_res = verifier.run_verification(
             review_workspace,
             command=state.get("verify_cmd"),
@@ -379,6 +401,13 @@ def _supervise(run, state):
             save(run / "verification.json", integration_v_res.to_dict())
             aggregate["verification"] = integration_v_res.to_dict()
             save(run / "aggregate.json", aggregate)
+            if not integration_v_res.passed:
+                journal.record_step(run, "VERIFY", "FAILED",
+                                    metadata={"error": integration_v_res.error_message or f"exit code {integration_v_res.exit_code}"})
+            else:
+                journal.record_step(run, "VERIFY", "COMPLETED")
+        else:
+            journal.record_step(run, "VERIFY", "COMPLETED")
 
         review_bundle = None
         if integration:
@@ -412,12 +441,17 @@ def _supervise(run, state):
                        "`.handoff-review/`. Report integration conflicts, excluded workers, and "
                        "file overlaps from the aggregate. ")
         review += "Give a concise final answer with changed files and verification limits."
+        journal.record_step(run, "REVIEW", "STARTED")
         try:
             _, final = agent_cli.run(state.get("leader", "codex"), state["coordinator_model"],
                                      state.get("leader_effort", state.get("coordinator_effort")),
                                      review_workspace, review, None, run / "resume.jsonl",
                                      role="review", timeout=DEFAULT_REVIEW_TIMEOUT,
                                      cancel_path=run_control.cancel_path(run))
+            journal.record_step(run, "REVIEW", "COMPLETED")
+        except Exception:
+            journal.record_step(run, "REVIEW", "FAILED", metadata={"error": "Review execution failed"})
+            raise
         finally:
             if review_bundle:
                 shutil.rmtree(review_bundle)
@@ -439,6 +473,12 @@ def _supervise(run, state):
         for worker in state.get("workers", []):
             if worker["status"] in ("pending", "running"):
                 worker["status"] = "cancelled" if cancelled else "failed"
+                if journal.get_step_status(run, "WORKER_EXEC", entity_id=worker["id"]) == "STARTED":
+                    journal.record_step(run, "WORKER_EXEC", "FAILED", worker_id=worker["id"],
+                                        metadata={"error": state["error"]})
+        for step in ("PREPARE", "MERGE", "VERIFY", "REVIEW"):
+            if journal.get_step_status(run, step) == "STARTED":
+                journal.record_step(run, step, "FAILED", metadata={"error": state["error"]})
         save(state_path, state)
         if not cancelled:
             raise
@@ -459,18 +499,30 @@ def apply_run(run, dry_run=False, keep=False):
     changes = state.get("changes") or {}
     if changes.get("state") != "pending_apply":
         raise ValueError(f"nothing to apply (changes: {changes.get('state', 'none')})")
-    result = isolation.apply_patch(base, changes["patch"], dry_run=dry_run)
-    print(json.dumps(result, indent=2))
-    if dry_run or not result["applied"]:
-        if not result["applied"] and not dry_run:
-            raise SystemExit(f"patch not applied; inspect {changes['patch']}")
-        return
-    changes.update(state="needs_resolution" if result.get("conflicts") else "applied",
-                   applied_at=time.time(), apply_result=result)
-    if not keep and not result.get("conflicts"):
-        isolation.cleanup(base)
-        changes["worktrees_removed"] = True
-    save(state_path, state)
+    if not dry_run:
+        journal.record_step(run, "APPLY", "STARTED")
+    try:
+        result = isolation.apply_patch(base, changes["patch"], dry_run=dry_run)
+        print(json.dumps(result, indent=2))
+        if dry_run or not result["applied"]:
+            if not result["applied"] and not dry_run:
+                journal.record_step(run, "APPLY", "FAILED", metadata={"apply_result": result})
+                raise SystemExit(f"patch not applied; inspect {changes['patch']}")
+            return result
+        changes.update(state="needs_resolution" if result.get("conflicts") else "applied",
+                       applied_at=time.time(), apply_result=result)
+        if not keep and not result.get("conflicts"):
+            isolation.cleanup(base)
+            changes["worktrees_removed"] = True
+        save(state_path, state)
+        journal.record_step(run, "APPLY", "COMPLETED", metadata={"apply_result": result})
+        return result
+    except SystemExit:
+        raise
+    except Exception as exc:
+        if not dry_run:
+            journal.record_step(run, "APPLY", "FAILED", metadata={"error": str(exc)})
+        raise
 
 
 def discard_run(run):
@@ -517,6 +569,12 @@ def cancel_run(run, force=False):
     for worker in state.get("workers", []):
         if worker["status"] in ("pending", "running"):
             worker["status"] = "failed"
+            if journal.get_step_status(run, "WORKER_EXEC", entity_id=worker["id"]) == "STARTED":
+                journal.record_step(run, "WORKER_EXEC", "FAILED", worker_id=worker["id"],
+                                    metadata={"error": state["error"]})
+    for step in ("PLAN", "PREPARE", "MERGE", "VERIFY", "REVIEW"):
+        if journal.get_step_status(run, step) == "STARTED":
+            journal.record_step(run, step, "FAILED", metadata={"error": state["error"]})
     save(state_path, state)
     print(f"Supervisor was {owner}; killed {len(killed)} orphaned agent process group(s). "
           "Run marked failed; worktrees are kept (handoff discard removes them).")

@@ -190,6 +190,36 @@
       .worker-section-head { flex-direction:column; align-items:flex-start; gap:8px; }
       .summary-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
     }
+    .run-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:14px; }
+    .run-actions button { min-height:36px; padding:6px 14px; font-size:13px; font-weight:650; }
+    .danger-btn { border-color:#c98779; color:var(--red); }
+    .danger-btn:hover { background:#fff0ec; }
+    .action-outcome { margin-top:12px; }
+    .notice.success { background:#e8f5e9; border-color:#81c784; color:#1b5e20; }
+    .notice.warning { background:#fff8e1; border-color:#ffd54f; color:#f57f17; }
+    .notice.error { background:#fff0ec; border-color:#c98779; color:#832f28; }
+    .diff-panel { margin-top:0; }
+    .diff-scope-bar { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+    .diff-scope-btn { min-height:28px; padding:2px 10px; font-size:12px; border:1px solid var(--line); border-radius:5px; background:var(--paper); color:var(--muted); font-weight:600; cursor:pointer; }
+    .diff-scope-btn:hover { background:#f0f5ed; color:var(--ink); }
+    .diff-scope-btn.active { background:#d9e8da; border-color:var(--green); color:#0c4f3b; }
+    .diff-file-nav { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; padding-bottom:6px; border-bottom:1px solid var(--line); }
+    .diff-file-btn { min-height:28px; padding:2px 9px; font-size:12px; border:1px solid var(--line); border-radius:4px; background:var(--paper); color:var(--ink); font-weight:600; cursor:pointer; }
+    .diff-file-btn:hover { background:#f4f7f1; }
+    .diff-file-btn.active { background:#e2ede3; border-color:#849c8c; font-weight:700; }
+    .diff-file-btn .diff-stat-add { color:var(--green); margin-left:4px; }
+    .diff-file-btn .diff-stat-del { color:var(--red); margin-left:2px; }
+    .diff-viewer { border:1px solid var(--line); border-radius:7px; background:var(--paper); max-height:500px; overflow:auto; }
+    .diff-file { border-bottom:1px solid var(--line); }
+    .diff-file:last-child { border-bottom:0; }
+    .diff-file-header { display:flex; justify-content:space-between; align-items:center; padding:7px 12px; background:#eff3ed; border-bottom:1px solid var(--line); font-size:12px; font-weight:650; }
+    .diff-pre { margin:0; padding:6px 0; font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace; overflow-x:auto; }
+    .diff-line { padding:1px 12px; white-space:pre-wrap; word-break:break-all; }
+    .diff-line.diff-add { background:#e9f6eb; color:#126049; }
+    .diff-line.diff-del { background:#faeae8; color:#a53c32; }
+    .diff-line.diff-hunk { background:#e8eff5; color:#28577c; font-weight:600; }
+    .diff-line.diff-meta { color:var(--muted); font-size:11px; }
+    .diff-line.diff-ctx { color:var(--ink); }
   </style>
 </head>
 <body>
@@ -205,6 +235,7 @@
   <script>
     const runsEl=document.getElementById('runs'), mainEl=document.getElementById('main'), searchEl=document.getElementById('search');
     let runs=[], selected=null, live=null, scope='plan', view='run', latest=null, options=null, connected=false, rawActivity=false;
+    let diffScope='combined', diffFiles=[], diffSelectedFile='all', diffLoading=false, diffError=null, diffRunId=null, actionOutcome=null;
     const splitKey='handoff-run-split';
     let splitWidth=Number(localStorage.getItem(splitKey))||50;
     function setSplit(layout,value){
@@ -477,6 +508,232 @@
       card.onkeydown=(e)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectStage();}};
       return card;
     }
+    function parseDiff(diffText){
+      if(!diffText||!diffText.trim())return [];
+      const files=[];const lines=diffText.split('\n');let cur=null;
+      for(let i=0;i<lines.length;i++){
+        const line=lines[i];
+        if(line.startsWith('diff --git ')){
+          const m=line.match(/^diff --git a\/(.+) b\/(.+)$/);
+          const name=m?m[2]:line.slice(11);
+          cur={name,additions:0,deletions:0,lines:[]};
+          files.push(cur);
+        }else if(cur){
+          cur.lines.push(line);
+          if(line.startsWith('+')&&!line.startsWith('+++'))cur.additions++;
+          else if(line.startsWith('-')&&!line.startsWith('---'))cur.deletions++;
+        }
+      }
+      if(!files.length&&lines.length){
+        let a=0,d=0;
+        lines.forEach(l=>{if(l.startsWith('+')&&!l.startsWith('+++'))a++;else if(l.startsWith('-')&&!l.startsWith('---'))d++;});
+        files.push({name:'patch',additions:a,deletions:d,lines});
+      }
+      return files;
+    }
+    async function executeAction(action, payload, loadingText, confirmText){
+      if(confirmText&&!confirm(confirmText))return;
+      const outcomeWrap=document.getElementById('action-outcome');
+      if(outcomeWrap)outcomeWrap.replaceChildren(el('div','empty',loadingText));
+      try{
+        const res=await json('/api/runs/'+encodeURIComponent(selected)+'/'+action,{
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify(payload||{})
+        });
+        let msg='Action completed successfully.';let type='success';
+        if(action==='apply'){
+          if(res.dry_run){
+            if(res.clean){
+              msg='Dry-run succeeded: patch applies cleanly to workspace.';
+            }else{
+              type='warning';
+              msg='Dry-run detected conflicts: '+(res.error||(res.conflicts?.length?'Conflicts in '+res.conflicts.join(', '):'Patch cannot be applied cleanly.'));
+            }
+          }else{
+            if(res.clean){
+              msg='Changes successfully applied to workspace.';
+            }else{
+              type='warning';
+              msg='Changes applied with merge conflicts in: '+(res.conflicts?.join(', ')||'workspace files')+'. Please resolve manually.';
+            }
+          }
+        }else if(action==='discard'){
+          msg='Worktrees and branches removed for this run. Patch file kept.';
+        }else if(action==='cancel'){
+          msg='Cancellation requested for this run.';
+        }
+        actionOutcome={type,text:msg};
+        await refreshRun(selected);
+      }catch(err){
+        actionOutcome={type:'error',text:err.message};
+        if(latest)render(latest);
+      }
+    }
+    async function refreshRun(id){
+      try{
+        const data=await json('/api/runs/'+encodeURIComponent(id));
+        if(id===selected&&view==='run'){
+          render(data);
+          loadDiff(id, diffScope);
+        }
+        const row=runs.find(item=>item.id===id);
+        if(row&&data.state){
+          row.status=data.state.status;
+          row.worker_count=data.state.worker_count;
+          renderRuns();
+        }
+      }catch(_e){
+        if(latest)render(latest);
+      }
+    }
+    async function loadDiff(runId, scopeId){
+      diffLoading=true;diffError=null;diffFiles=[];diffRunId=runId;diffScope=scopeId||'combined';
+      updateDiffPanel();
+      try{
+        const url='/api/runs/'+encodeURIComponent(runId)+'/diff'+(scopeId&&scopeId!=='combined'?'?worker='+encodeURIComponent(scopeId):'');
+        const res=await json(url);
+        diffFiles=parseDiff(res.diff);
+        diffSelectedFile='all';
+      }catch(err){
+        diffError=err.message;
+      }finally{
+        diffLoading=false;
+        updateDiffPanel();
+      }
+    }
+    function renderDiffFiles(viewerWrap){
+      viewerWrap.replaceChildren();
+      const filesToShow=diffSelectedFile==='all'?diffFiles:diffFiles.filter(f=>f.name===diffSelectedFile);
+      const viewer=el('div','diff-viewer');
+      viewer.tabIndex=0;
+      viewer.setAttribute('role','region');
+      viewer.setAttribute('aria-label','Diff contents');
+      for(const file of filesToShow){
+        const fileBox=el('div','diff-file');
+        const fHead=el('div','diff-file-header');
+        fHead.append(el('span','',file.name));
+        fHead.append(el('span','muted','+'+file.additions+' / -'+file.deletions));
+        fileBox.append(fHead);
+        const pre=el('pre','diff-pre');
+        for(const line of file.lines){
+          let lineType='ctx';
+          if(line.startsWith('+')&&!line.startsWith('+++'))lineType='add';
+          else if(line.startsWith('-')&&!line.startsWith('---'))lineType='del';
+          else if(line.startsWith('@@'))lineType='hunk';
+          else if(line.startsWith('diff ')||line.startsWith('index ')||line.startsWith('--- ')||line.startsWith('+++ '))lineType='meta';
+          pre.append(el('div','diff-line diff-'+lineType,line));
+        }
+        fileBox.append(pre);
+        viewer.append(fileBox);
+      }
+      viewerWrap.append(viewer);
+    }
+    function updateDiffViewer(content){
+      const nav=content.querySelector('.diff-file-nav');
+      if(nav){
+        const tabs=nav.querySelectorAll('[role="tab"]');
+        tabs.forEach((tab,idx)=>{
+          const isSelected=idx===0?diffSelectedFile==='all':diffSelectedFile===diffFiles[idx-1]?.name;
+          tab.classList.toggle('active',isSelected);
+          tab.setAttribute('aria-selected',String(isSelected));
+        });
+      }
+      const viewerWrap=content.querySelector('#diff-viewer-wrap');
+      if(viewerWrap)renderDiffFiles(viewerWrap);
+    }
+    function updateDiffPanel(){
+      const panel=document.getElementById('diff-panel');
+      if(!panel||!latest)return;
+      const newPanel=renderDiffSection(latest);
+      panel.replaceWith(newPanel);
+    }
+    function renderDiffSection(data){
+      const panel=el('section','panel diff-panel');
+      panel.id='diff-panel';
+      const head=el('div','section-head');
+      head.append(el('h2','','Changes & Diff'));
+      panel.append(head);
+
+      const scopeBar=el('div','diff-scope-bar');
+      const combinedBtn=el('button','diff-scope-btn'+(diffScope==='combined'?' active':''),'Combined patch');
+      combinedBtn.type='button';
+      combinedBtn.onclick=()=>{diffScope='combined';loadDiff(data.id,null);};
+      scopeBar.append(combinedBtn);
+
+      for(const w of (data.workers||[])){
+        const wBtn=el('button','diff-scope-btn'+(diffScope===w.id?' active':''),'Worker '+w.id);
+        wBtn.type='button';
+        wBtn.onclick=()=>{diffScope=w.id;loadDiff(data.id,w.id);};
+        scopeBar.append(wBtn);
+      }
+      panel.append(scopeBar);
+
+      const content=el('div');
+      content.id='diff-panel-content';
+
+      if(diffLoading){
+        content.append(el('div','empty','Loading diff…'));
+      }else if(diffError){
+        content.append(el('div','notice error','Could not load diff: '+diffError));
+      }else if(!diffFiles.length){
+        content.append(el('div','empty','No changes recorded in this patch.'));
+      }else{
+        const nav=el('div','diff-file-nav');
+        nav.setAttribute('role','tablist');
+        nav.setAttribute('aria-label','Changed files');
+
+        const allBtn=el('button','diff-file-btn'+(diffSelectedFile==='all'?' active':''));
+        allBtn.type='button';
+        allBtn.tabIndex=0;
+        allBtn.setAttribute('role','tab');
+        allBtn.setAttribute('aria-selected',String(diffSelectedFile==='all'));
+        allBtn.append(document.createTextNode('All files ('+diffFiles.length+')'));
+        allBtn.onclick=()=>{diffSelectedFile='all';updateDiffViewer(content);};
+        nav.append(allBtn);
+
+        diffFiles.forEach((file)=>{
+          const btn=el('button','diff-file-btn'+(diffSelectedFile===file.name?' active':''));
+          btn.type='button';
+          btn.tabIndex=0;
+          btn.setAttribute('role','tab');
+          btn.setAttribute('aria-selected',String(diffSelectedFile===file.name));
+          btn.append(document.createTextNode(file.name));
+          if(file.additions)btn.append(el('span','diff-stat-add','+'+file.additions));
+          if(file.deletions)btn.append(el('span','diff-stat-del','-'+file.deletions));
+          btn.onclick=()=>{diffSelectedFile=file.name;updateDiffViewer(content);};
+          nav.append(btn);
+        });
+
+        nav.addEventListener('keydown',e=>{
+          const tabs=Array.from(nav.querySelectorAll('[role="tab"]'));
+          const currentIdx=tabs.indexOf(document.activeElement);
+          if(currentIdx===-1)return;
+          let nextIdx=-1;
+          if(e.key==='ArrowRight'||e.key==='ArrowDown'){
+            e.preventDefault();nextIdx=(currentIdx+1)%tabs.length;
+          }else if(e.key==='ArrowLeft'||e.key==='ArrowUp'){
+            e.preventDefault();nextIdx=(currentIdx-1+tabs.length)%tabs.length;
+          }else if(e.key==='Home'){
+            e.preventDefault();nextIdx=0;
+          }else if(e.key==='End'){
+            e.preventDefault();nextIdx=tabs.length-1;
+          }
+          if(nextIdx>=0){
+            tabs[nextIdx].focus();
+            tabs[nextIdx].click();
+          }
+        });
+
+        content.append(nav);
+        const viewerWrap=el('div');
+        viewerWrap.id='diff-viewer-wrap';
+        renderDiffFiles(viewerWrap);
+        content.append(viewerWrap);
+      }
+      panel.append(content);
+      return panel;
+    }
     function render(data){
       if(view!=='run'||selected!==data.id)return;latest=data;mainEl.replaceChildren();const state=data.state;
       const leader=state.leader||'codex',leadModel=state.leader_model||state.coordinator_model,leadEffort=state.leader_effort||state.coordinator_effort;
@@ -488,7 +745,57 @@
       const fullTask=el('details','task-disclosure');
       fullTask.append(el('summary','task-disclosure-btn','Show full task'),el('div','task-full-body',state.task));
       const runDetails=el('details','task-disclosure');runDetails.append(el('summary','task-disclosure-btn','Run details'),el('p','sub','Run ID: '+data.id+' · Workspace: '+state.workspace));
-      hero.append(top,heading,sub,fullTask,runDetails);mainEl.append(hero);
+      hero.append(top,heading,sub,fullTask,runDetails);
+
+      const activeStatuses=['launching','planning','delegated','preparing','workers_running','merging','resuming'];
+      const isActive=activeStatuses.includes(state.status);
+      const changes=state.changes||{};
+      const canApply=!isActive&&changes.state==='pending_apply';
+      const canDiscard=!isActive&&(changes.state==='pending_apply'||(state.isolation&&!changes.worktrees_removed));
+      const canCancel=isActive;
+
+      const actionsBar=el('div','run-actions');
+      actionsBar.setAttribute('role','toolbar');
+      actionsBar.setAttribute('aria-label','Run actions');
+
+      if(canCancel){
+        const cancelBtn=el('button','secondary danger-btn','Cancel Run');
+        cancelBtn.type='button';
+        cancelBtn.onclick=()=>executeAction('cancel',{},'Cancelling run…','Are you sure you want to cancel this active run?');
+        actionsBar.append(cancelBtn);
+      }
+      if(canApply){
+        const applyBtn=el('button','primary','Apply Changes');
+        applyBtn.type='button';
+        applyBtn.onclick=()=>executeAction('apply',{dry_run:false,keep:false},'Applying changes to workspace…');
+        const dryRunBtn=el('button','secondary','Dry-Run');
+        dryRunBtn.type='button';
+        dryRunBtn.onclick=()=>executeAction('apply',{dry_run:true,keep:false},'Testing patch with dry-run…');
+        actionsBar.append(applyBtn,dryRunBtn);
+      }
+      if(canDiscard){
+        const discardBtn=el('button','secondary danger-btn','Discard');
+        discardBtn.type='button';
+        discardBtn.onclick=()=>executeAction('discard',{},'Discarding worktrees…','Are you sure you want to remove worktrees and discard this run’s changes?');
+        actionsBar.append(discardBtn);
+      }
+      if(changes.state==='applied'){
+        actionsBar.append(el('span','pill completed','Changes applied'));
+      }else if(changes.state==='needs_resolution'){
+        actionsBar.append(el('span','pill failed','Merge conflicts staged'));
+      }else if(changes.state==='discarded'){
+        actionsBar.append(el('span','pill','Changes discarded'));
+      }
+
+      if(actionsBar.children.length>0)hero.append(actionsBar);
+
+      const outcomeWrap=el('div','action-outcome');
+      outcomeWrap.id='action-outcome';
+      if(actionOutcome){
+        outcomeWrap.append(el('div','notice '+actionOutcome.type,actionOutcome.text));
+      }
+      hero.append(outcomeWrap);
+      mainEl.append(hero);
 
       const layout=el('div','layout'),left=el('div','stack'),right=el('div','stack');
       const sequence=el('section','panel');const seqHead=el('div','section-head');seqHead.append(el('h2','','Sequence'),el('span','eyebrow',data.workers.length+' worker'+(data.workers.length===1?'':'s')));sequence.append(seqHead);
@@ -538,6 +845,17 @@
       if(rawDataString){const raw=el('details','raw-disclosure'),copyBtn=el('button','secondary','Copy raw output');copyBtn.type='button';copyBtn.onclick=async()=>{try{await navigator.clipboard.writeText(rawDataString);copyBtn.textContent='Copied';}catch(_error){copyBtn.textContent='Could not copy';}};const actions=el('div','raw-actions');actions.append(copyBtn);raw.append(el('summary','','Raw output'),actions,el('pre','raw-pre',rawDataString));details.append(raw);}
       summary.append(details);left.append(summary);
 
+      const diffSection=renderDiffSection(data);
+      left.append(diffSection);
+
+      if(diffRunId!==data.id){
+        diffRunId=data.id;
+        diffScope='combined';
+        diffFiles=[];
+        diffSelectedFile='all';
+        loadDiff(data.id,null);
+      }
+
       const activity=el('section','panel');activity.id='activity';
       const activityHead=el('div','section-head'),selectedWorker=data.workers.find(worker=>scope==='worker:'+worker.id);
       const activityTitle=el('div','activity-title');activityTitle.append(el('h2','','Agent activity'),el('span','live'+(connected?' connected':''),connected?'Live':'Connecting'));activityHead.append(activityTitle);
@@ -558,8 +876,8 @@
       feed.scrollTop=0;
     }
     async function choose(id){
-      view='run';selected=id;scope='plan';connected=false;if(live)live.close();live=null;renderRuns();mainEl.replaceChildren(el('div','empty','Loading chat…'));
-      try{const data=await json('/api/runs/'+encodeURIComponent(id));if(id!==selected||view!=='run')return;render(data);}
+      view='run';selected=id;scope='plan';connected=false;actionOutcome=null;diffScope='combined';diffFiles=[];diffSelectedFile='all';diffRunId=id;if(live)live.close();live=null;renderRuns();mainEl.replaceChildren(el('div','empty','Loading chat…'));
+      try{const data=await json('/api/runs/'+encodeURIComponent(id));if(id!==selected||view!=='run')return;render(data);loadDiff(id,null);}
       catch(error){mainEl.replaceChildren(el('div','notice',error.message));return;}
       live=new EventSource('/api/runs/'+encodeURIComponent(id)+'/stream');
       live.addEventListener('open',()=>{if(id===selected){connected=true;if(latest)render(latest);}});
