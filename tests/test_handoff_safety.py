@@ -8,9 +8,9 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import agent_cli
-import handoff
-import webui
+from handoff_app import agent_cli
+from handoff_app import handoff
+from handoff_app import webui
 
 
 class HandoffSafetyTests(unittest.TestCase):

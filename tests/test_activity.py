@@ -6,8 +6,8 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import agent_cli  # noqa: E402
-import webui  # noqa: E402
+from handoff_app import agent_cli  # noqa: E402
+from handoff_app import webui  # noqa: E402
 
 
 with tempfile.TemporaryDirectory() as directory:

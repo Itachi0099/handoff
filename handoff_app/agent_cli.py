@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 import time
 
-import process_runner
+from . import process_runner
 
 
 AGENTS = ("codex", "agy", "claude")

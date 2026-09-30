@@ -4,7 +4,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
-import agent_cli
+from . import agent_cli
 
 
 NAMES = {"codex": "Codex", "agy": "Antigravity", "claude": "Claude Code"}
@@ -106,17 +106,8 @@ def select_effort(picker, role, agent, model, default):
     return picker.choose(role + " reasoning effort", options, default or "default")
 
 
-def setup(environments_or_workspace, workspace=None):
-    if isinstance(environments_or_workspace, (str, Path)) and workspace is None:
-        workspace = Path(environments_or_workspace)
-        environments = None
-    elif isinstance(environments_or_workspace, dict):
-        environments = environments_or_workspace
-        workspace = Path(workspace or Path.cwd().resolve())
-    else:
-        environments = None
-        workspace = Path(workspace or environments_or_workspace or Path.cwd().resolve())
-
+def setup(workspace=None):
+    workspace = Path(workspace or Path.cwd().resolve())
     picker = Picker()
     print(f"\nHandoff setup  ·  {workspace}")
     print("Lead agent plans and reviews; worker agents run assignments in parallel.\n")
@@ -129,34 +120,20 @@ def setup(environments_or_workspace, workspace=None):
     if not installed:
         raise ValueError("Install at least one of codex, agy, or claude to start a handoff")
 
-    if environments:
-        environment = picker.choose("Environment", [(name, name) for name in environments], "testing")
-        picker.record("Environment", environment)
-        profile = environments[environment]
-    else:
-        environment = "testing"
-        profile = {}
-
-    lead_default = profile.get("leader", "codex")
-    worker_default = profile.get("follower", "agy")
+    lead_default = "codex" if "codex" in installed else None
+    worker_default = "agy" if "agy" in installed else None
     agent_options = [(agent, NAMES[agent]) for agent in installed]
-    leader = picker.choose("Lead agent · plans and reviews", agent_options,
-                           lead_default if lead_default in installed else None)
+    leader = picker.choose("Lead agent · plans and reviews", agent_options, lead_default)
     picker.record("Lead agent", NAMES[leader])
-    leader_model = select_model(picker, "Lead agent", leader,
-                                profile.get("leader_model") if leader == lead_default else None)
+    leader_model = select_model(picker, "Lead agent", leader, None)
     picker.record("Lead model", leader_model)
-    leader_effort = select_effort(picker, "Lead agent", leader, leader_model,
-                                  profile.get("leader_effort") if leader == lead_default else None)
+    leader_effort = select_effort(picker, "Lead agent", leader, leader_model, None)
     picker.record("Lead effort", leader_effort)
-    follower = picker.choose("Worker agent · runs assignments", agent_options,
-                             worker_default if worker_default in installed else None)
+    follower = picker.choose("Worker agent · runs assignments", agent_options, worker_default)
     picker.record("Worker agent", NAMES[follower])
-    follower_model = select_model(picker, "Worker agent", follower,
-                                  profile.get("follower_model") if follower == worker_default else None)
+    follower_model = select_model(picker, "Worker agent", follower, None)
     picker.record("Worker model", follower_model)
-    follower_effort = select_effort(picker, "Worker agent", follower, follower_model,
-                                    profile.get("follower_effort") if follower == worker_default else None)
+    follower_effort = select_effort(picker, "Worker agent", follower, follower_model, None)
     picker.record("Worker effort", follower_effort)
     count = picker.choose("Parallel workers", [(n, f"{n} worker" + ("s" if n > 1 else ""))
                                                 for n in range(1, 5)], 2)
@@ -167,15 +144,10 @@ def setup(environments_or_workspace, workspace=None):
     picker.record("Task", task)
     print("\nRun summary")
     print(f"  Workspace: {workspace}")
-    if environments:
-        print(f"  Environment: {environment}")
     print(f"  Lead agent: {NAMES[leader]} · {leader_model} · {leader_effort}")
     print(f"  Workers: {count} × {NAMES[follower]} · {follower_model} · {follower_effort}")
     print(f"  Task: {task}")
     if not picker.confirm("Start this handoff?"):
         raise Cancelled()
-    if environments:
-        return (task, count, environment, workspace, leader, follower, leader_model,
-                follower_model, leader_effort, follower_effort)
     return (task, count, workspace, leader, follower, leader_model,
             follower_model, leader_effort, follower_effort)

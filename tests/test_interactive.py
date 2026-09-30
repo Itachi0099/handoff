@@ -6,7 +6,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import interactive
+from handoff_app import interactive
 
 
 class InteractiveTests(unittest.TestCase):

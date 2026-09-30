@@ -1,5 +1,7 @@
 """Run a CLI in its own process group while streaming bounded logs."""
 
+from __future__ import annotations
+
 import json
 import os
 from pathlib import Path
@@ -55,6 +57,21 @@ def _stop_group(proc):
             proc.wait()
 
 
+
+def get_process_start_time(pid: int) -> str | None:
+    """Portable process start time lookup using ps -o lstart= -p <pid>."""
+    try:
+        res = subprocess.run(
+            ["ps", "-o", "lstart=", "-p", str(pid)],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return res.stdout.strip() or None
+    except (subprocess.SubprocessError, OSError):
+        return None
+
+
 def run(args, cwd, stdin_text, stdout_path, stderr_path, on_line, timeout,
         cancel_path=None, env=None):
     """Return the exit code. The callback receives complete stdout lines as text."""
@@ -66,7 +83,10 @@ def run(args, cwd, stdin_text, stdout_path, stderr_path, on_line, timeout,
     proc = subprocess.Popen(args, cwd=cwd, stdin=subprocess.PIPE if stdin_text else subprocess.DEVNULL,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True,
                             env=env)
-    process_path.write_text(json.dumps({"pid": proc.pid, "pgid": proc.pid, "started_at": started,
+    pid_start_time = get_process_start_time(proc.pid)
+    process_path.write_text(json.dumps({"pid": proc.pid, "pgid": proc.pid,
+                                        "pid_start_time": pid_start_time,
+                                        "started_at": started,
                                         "timeout_seconds": timeout, "status": "running"}) + "\n")
     selector = selectors.DefaultSelector()
     selector.register(proc.stdout, selectors.EVENT_READ, "stdout")
@@ -137,7 +157,9 @@ def run(args, cwd, stdin_text, stdout_path, stderr_path, on_line, timeout,
             _stop_group(proc)
         for pipe in (proc.stdout, proc.stderr):
             pipe.close()
-        process_path.write_text(json.dumps({"pid": proc.pid, "pgid": proc.pid, "started_at": started,
+        process_path.write_text(json.dumps({"pid": proc.pid, "pgid": proc.pid,
+                                            "pid_start_time": pid_start_time,
+                                            "started_at": started,
                                             "finished_at": time.time(),
                                             "timeout_seconds": timeout,
                                             "status": stopped_for or "exited",

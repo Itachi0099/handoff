@@ -2,11 +2,10 @@
 import json, subprocess, sys, tempfile
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import handoff, agent_cli, isolation  # noqa: E402
+from handoff_app import handoff, agent_cli, isolation  # noqa: E402
 
 tmp = Path(tempfile.mkdtemp()); isolation.STATE_ROOT = tmp / "state"
 handoff.REGISTRY = tmp / "state/runs.jsonl"; handoff.ensure_dashboard = lambda: None
-handoff.ENVIRONMENTS["testing"]["worktree_copy"] = [".env"]
 ws = tmp / "proj"; ws.mkdir()
 sh = lambda *c: subprocess.run(c, cwd=ws, check=True, capture_output=True, text=True).stdout
 sh("git", "init", "-q"); sh("git", "config", "user.email", "t@t"); sh("git", "config", "user.name", "t")
@@ -46,8 +45,8 @@ handoff.agent_cli.run = fake_run
 real_popen = subprocess.Popen
 handoff.subprocess.Popen = lambda *a, **k: type("P", (), {"pid": 999999})() if "supervise" in a[0] else real_popen(*a, **k)
 try:
-    handoff.start("task", 4, "testing", ws, None, None, None, None, None, None)
-    run = next((ws / ".handoff/testing/runs").iterdir())
+    handoff.start("task", 4, ws, None, None, None, None, None, None)
+    run = next((ws / ".handoff/runs").iterdir())
     subprocess.Popen = real_popen
     handoff.supervise(run)
     state = json.loads((run / "state.json").read_text())
