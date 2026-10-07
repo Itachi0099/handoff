@@ -86,10 +86,12 @@ Depending on where you are invoked, your responsibility differs:
 When the user asks you to implement a large task using handoff:
 1. Assess feasibility: verify that the task can be split into 1–4 independent assignments.
 2. Select appropriate agents and models (e.g. `--lead claude` / `codex` with high reasoning effort, `--worker-agent agy` / `codex`).
-3. Run `handoff start "<task>" -w <count>` from the command line.
-4. Monitor execution using `handoff status`.
-5. Once complete, inspect diff with `handoff diff --stat` and review with `handoff apply <run-id> --dry-run`.
-6. Apply changes cleanly with `handoff apply <run-id>` upon user confirmation.
+3. Run `handoff workflow` and update the project's applicable agent file (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, or equivalent) with its printed workflow block before launch. Replace only an existing `handoff:workflow` block, or append it once; preserve unrelated instructions. The invoking agent owns this update, not the read-only planner or isolated workers. If a run is already active, follow the workflow now and defer the file edit until completion to avoid workspace drift.
+4. Run `handoff start "<task>" -w <count>` from the command line.
+5. Record the run ID and let Python own waiting. Do not repeatedly run `handoff status`, read worker events, check download sizes, or use sleep/check loops. For scripts and sequential stages, call `handoff wait <run-id>` once. If a tool yields, prefer a completion event or its longest practical wait rather than short repeated checks.
+6. If the host has a supported notification/resume command, pass `--on-complete '["/path/to/notifier"]'` at launch. The detached waiter delivers completion JSON on stdin. Without a callback, record the run and return control for the next user request; do not promise an automatic chat follow-up. Explicit user status requests remain allowed.
+7. Once complete, inspect the final review, `handoff diff --stat`, and `handoff apply <run-id> --dry-run`.
+8. Apply according to the user's existing authorization; ask only if authorization is missing.
 
 ### 2. Lead / Coordinator Agent (Planning Phase)
 When invoked as the coordinator (`planning` status):
@@ -104,6 +106,7 @@ When invoked as the coordinator (`planning` status):
 ### 3. Worker / Follower Agent (Execution Phase)
 When invoked as a follower (`workers_running` status):
 - **Isolated directory**: Work strictly inside your assigned directory (the worktree root provided).
+- **Command completion**: Wait for required commands to finish, then validate results. Prefer completion events or one blocking wait. Avoid short progress-only checks; never detach required work and return success before it finishes.
 - **No Git commands**: Do NOT run `git commit`, `git checkout`, `git reset`, `git stash`, `git merge`, or `git rebase`. Your changes are committed automatically by the supervisor upon completion.
 - **Artifact jail**: Do NOT inspect `.handoff/runs/<run-id>/workers/<other-id>`. Cross-worker artifact reads fail the run.
 - **Structured result**: Return a concise JSON object conforming to [`worker.schema.json`](/Users/neohbz/Workspace/handoff/schemas/worker.schema.json) with `summary`, `findings`, `files_examined`, `recommended_changes`, and `unresolved_questions`.

@@ -1,6 +1,6 @@
 # Handoff Workflows & Best Practices
 
-This guide covers practical patterns for initiating, monitoring, and finishing multi-agent handoff runs.
+This guide covers initiating runs, waiting in Python, and inspecting completed work.
 
 ---
 
@@ -9,9 +9,8 @@ This guide covers practical patterns for initiating, monitoring, and finishing m
 ```mermaid
 flowchart TD
     A["1. Formulate Task & Partitioning"] --> B["2. handoff start '<task>' -w N"]
-    B --> C["3. Monitor: handoff status"]
-    C --> D{"Status Completed?"}
-    D -- "In Progress" --> C
+    B --> C["3. Python waits; invoking AI returns control"]
+    C --> D{"Completion event or next user request"}
     D -- "Failed / Cancelled" --> E["Inspect logs & handoff discard"]
     D -- "Completed" --> F["4. Inspect: handoff diff --stat"]
     F --> G["5. Dry Run: handoff apply <id> --dry-run"]
@@ -21,6 +20,8 @@ flowchart TD
 ```
 
 ### Step 1: Formulate the Task
+Before launching, run `handoff workflow` and persist the printed block in the project's applicable agent file. Update only an existing `handoff:workflow` block or append it once; preserve unrelated instructions. If a run is already active, defer the file edit until completion to avoid workspace drift.
+
 Formulate a task that explicitly suggests how work can be divided across 1–4 independent workers. Clear boundaries prevent workers from editing the same files:
 ```sh
 handoff start "Implement user notification preferences. \
@@ -39,12 +40,24 @@ handoff start "Task prompt" \
   --worker-agent agy --worker-model gemini-2.5-pro --worker-effort medium
 ```
 
-### Step 3: Monitor
-Monitor the run from the terminal or open the Web UI (`http://127.0.0.1:8765`):
+### Step 3: Let Python Wait
+Record the run ID and follow the workflow persisted before launch. The invoking agent owns project instructions; planners and isolated workers do not edit them as part of orchestration.
+
+For automation and sequential stages, call once:
 ```sh
-handoff status
+handoff wait RUN_ID
 ```
-The status will progress through `launching` → `planning` → `delegated` → `preparing` → `workers_running` → `merging` → `resuming` → `completed`.
+The Python process checks state locally and emits one completion event. It exits 0 for `completed`, 1 for a terminal error/cancellation, and 2 for a waiter/callback error. Its timeout leaves the run running. A yielding tool is not a completion signal: use host notifications or the longest practical tool wait rather than pulse-checking the waiter.
+
+When the host provides a supported notification/resume command, register its argv at launch:
+
+```sh
+handoff start "Task" --on-complete '["/path/to/notifier"]'
+```
+
+The callback receives completion JSON on stdin and is executed without a shell. It does not automatically resume an AI conversation unless the configured host command provides that integration. Without a callback, return control after recording the run and inspect it on the next user request. Explicit user status requests and manual dashboard monitoring are allowed; repeated model-driven `status`, log, size, or sleep/check loops are not the workflow.
+
+For sequential runs, have a script call start and wait for each stage, launching the next only after exit 0. The invoking model does not monitor each stage.
 
 ### Step 4: Inspect the Changes
 Review the diffstat summary and read the final review:

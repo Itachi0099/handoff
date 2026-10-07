@@ -5,6 +5,7 @@ These notes describe the application in this repository's `handoff_app/` directo
 - [Current implementation](current-implementation.md): lifecycle, storage, isolation, verification, and dashboard behavior.
 - [Next work](next-work.md): remaining compatibility and architecture work.
 - [October 1 audit](audit-2026-10-01.md): findings and their fixes.
+- [Background workflow](background-workflow.md): Python-owned waiting, completion callbacks, and persistent agent instructions.
 
 Run checks from the repository root:
 

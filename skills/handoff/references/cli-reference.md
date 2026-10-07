@@ -41,6 +41,24 @@ handoff start "<task>" [options]
 | `--select` | | Interactively prompt for agents and models before starting. | `false` |
 | `--in-place` | | Run workers directly in workspace instead of Git worktrees. | `false` (isolated worktrees) |
 | `--run-id <uuid>` | | Explicit UUID for the run (must be unique). | Auto-generated UUID |
+| `--on-complete <JSON argv>` | | Launch a detached Python waiter which invokes this notifier with completion JSON on stdin, without a shell. | Disabled |
+
+---
+
+### `handoff wait`
+Wait in Python for one terminal state, without progress output or model-driven polling.
+
+```sh
+handoff wait RUN_ID
+handoff wait RUN_ID --timeout 3600
+handoff wait RUN_ID --on-complete '["/path/to/notifier"]'
+```
+
+`RUN_ID` accepts the same IDs, prefixes and paths as status; omission selects the latest run. `--workspace` selects a project. Timeout defaults to 86400 seconds and does not cancel the run. Exit codes: 0 for `completed`, 1 for other terminal statuses, 2 for wait/callback errors, 130 for an interrupted wait. Emits one completion JSON object. The optional command receives that object on stdin with the run directory as cwd and a 60-second deadline. Delivery is claimed once per completion before invocation; failed delivery is recorded and not retried automatically. `notification.json` records delivery; callbacks configured at start also have private stdout/stderr logs.
+
+At `start`, the CLI instructs the invoking AI on stderr to update its project's applicable agent file with the printed `handoff:workflow` block. The CLI does not edit that file. The AI must preserve unrelated instructions and append or replace only that block. Launch once, record the run, and return control while Python waits. A host notifier resumes the conversation only if it explicitly implements that integration. Without one, resume on the next user request; never promise an automatic follow-up.
+
+`handoff workflow` prints that block without launching a run. Persist it before launch so the workspace snapshot includes it. If the run is already active, defer editing the agent file until completion to avoid workspace drift.
 
 ---
 
@@ -168,6 +186,8 @@ All artifacts for a run are written under:
 <workspace>/.handoff/runs/<run-id>/
 ├── state.json              # Live run state (status, timestamps, worker statuses, errors)
 ├── supervisor.json         # Supervisor process PID and periodic heartbeat timestamp
+├── completion.json         # Durable terminal event; removed while a retry is active
+├── notification.json       # Optional callback delivery claim and result
 ├── plan.json               # Final structured plan from lead agent (research + workers)
 ├── plan.jsonl              # Raw JSONL streaming event log from lead planning phase
 ├── runner.stdout.txt       # Supervisor background runner stdout log

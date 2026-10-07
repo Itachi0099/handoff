@@ -59,7 +59,27 @@ The dashboard model API also accepts `refresh=1` for forced rediscovery.
 
 You can also target another project without changing directories: `handoff start "Your task" --workspace /path/to/project`.
 
-Use `handoff status` to check progress on the latest run in the workspace, or provide a run ID or path:
+The invoking AI records the run ID and returns control while the supervisor works. At launch, the CLI prints a workflow block on stderr and instructs the AI to add or update it in the project's applicable `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, or equivalent. The CLI itself does not edit these files. Existing stdout remains the run directory for script compatibility.
+
+Use `handoff workflow` to get and persist the block before launching, so the change is included in the workspace snapshot. If the AI first sees the instruction after a run starts, it follows the workflow immediately and defers the file edit until completion to avoid workspace drift.
+
+Scripts and sequential stages can wait once in Python:
+
+```sh
+handoff wait RUN_ID
+```
+
+This command emits one JSON completion event, with exit code 0 for `completed`, 1 for terminal errors/cancellation, or 2 for waiter/callback errors. `--timeout SECONDS` defaults to 86400; timing out stops only the waiter. The run also stores `completion.json` when state becomes terminal. A retry clears that marker while active.
+
+To notify a host after completion, supply a JSON argv array:
+
+```sh
+handoff start "Your task" --on-complete '["/absolute/path/to/notifier"]'
+```
+
+A detached Python waiter invokes the command without a shell, with completion JSON on stdin and the run directory as cwd. Inspect `notification.json` and `notification.stdout.txt` / `notification.stderr.txt` for delivery results. Delivery is claimed before invocation to prevent duplicate callbacks for the same completion; failed or interrupted delivery is not retried automatically. Callbacks have a 60-second deadline. This is an opt-in host integration, not automatic chat resumption. Without one, inspect results on the next user request. Do not have the model pulse-check state, worker logs, download sizes, or short tool waits. Ordinary supervisor heartbeats and dashboard refreshes continue locally without model calls.
+
+For a user-requested status check, provide a run ID or path, or use the latest run:
 
 ```sh
 handoff status               # checks the latest run in the current workspace

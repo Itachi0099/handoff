@@ -67,6 +67,8 @@ Your final output must be a concise JSON response adhering to this schema:
 
 ## 4. Best Practices for Workers
 
+Wait for your own required commands to finish before validation and returning the structured result. Prefer a command-completion notification or one blocking tool wait. If the tool yields without notifications, use its longest practical wait; avoid short repeated status calls, log reads, or download-size checks. Required work must not remain detached when you report success. Do not monitor the supervisor or other workers.
+
 1. **Verify Your Work**: Before returning your final JSON response, run verification commands (e.g. `bun test`, `python3 -m unittest`, or a linter) within your worktree to ensure your implementation compiles and passes tests.
 2. **Respect Assigned Scope**: Focus exclusively on the files assigned in your prompt. Avoid editing global or shared configuration files (like `package.json`, root `README.md`, or top-level `__init__.py`) unless explicitly instructed, as these frequently cause merge conflicts with other concurrent workers.
 3. **Handle Missing Dependencies**: If a required directory does not exist, create it. If you need environment variables, check the local `.env` (the supervisor automatically copies `.env` into your worktree).

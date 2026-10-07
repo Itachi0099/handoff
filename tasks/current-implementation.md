@@ -19,6 +19,8 @@ The application lives in `handoff_app/`, with schemas in `schemas/` and dashboar
 
 Each run stores state, plan, worker prompts/events/results/diffs, aggregate, verification results, final patch, and final answer. Review events retain the filename `resume.jsonl`. A step journal records orchestration progress, but automatic restart and retries are not implemented.
 
+Terminal state saves also write `completion.json`; retrying to an active state clears it. `handoff wait` owns state checks in Python and emits one terminal event. `start --on-complete` launches a detached waiter and invokes an explicit JSON argv callback with that event on stdin. Callback claims prevent duplicate delivery for the same completion; delivery failure is recorded and does not change the run outcome. The launch output on stderr tells the invoking AI to persist the no-polling workflow in its applicable project agent file; stdout remains the run path. Host callbacks are opt-in and do not imply automatic conversation resumption.
+
 State writes use a shared file lock and atomic replacement. A late planner or supervisor cannot overwrite a terminal state. Apply and discard share a per-run action lock. The discovery registry is `~/.local/state/codex-antigravity/runs.jsonl`. Dashboard discovery also scans shallow paths under `~/Workspace`; results are cached for two seconds and registry changes invalidate the cache. Run contents are reread separately, so status updates do not wait for discovery expiry.
 
 ## Processes and dashboard
