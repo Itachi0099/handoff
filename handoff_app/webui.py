@@ -20,6 +20,8 @@ from . import handoff
 
 
 ROOT = Path(__file__).resolve().parents[1]
+if not (ROOT / "schemas").is_dir():
+    ROOT = Path(sys.prefix) / "share" / "handoff"
 REGISTRY = Path.home() / ".local" / "state" / "codex-antigravity" / "runs.jsonl"
 # Run actions capture output with contextlib.redirect_stdout, which swaps the process-wide
 # sys.stdout, so they must not overlap across request threads.

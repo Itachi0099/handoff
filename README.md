@@ -4,6 +4,8 @@ The lead makes one plan with independent assignments and exits. A detached Pytho
 
 Prerequisites: Python 3.9 or later (standard library only), and authenticated CLIs for the agents you choose on `PATH`, with access to their selected models. Antigravity followers use `--mode accept-edits --sandbox --dangerously-skip-permissions`. Codex followers use its `workspace-write` sandbox with approval prompts disabled. Claude followers use `acceptEdits` with permission prompts denied; tool calls that need approval may fail. These modes do not guarantee a whole-process workspace jail, so use trusted tasks and review your agent settings.
 
+Install with `python3 -m pip install .` to get the `handoff` and `handoff-ui` commands, or use the repository launchers and shell integration below. The package includes its dashboard assets and output schemas.
+
 Agent subprocesses omit inherited environment variables with credential-like names unless they are authentication variables for that CLI (`OPENAI_API_KEY` for Codex, `GOOGLE_API_KEY` or `GEMINI_API_KEY` for Antigravity, `ANTHROPIC_API_KEY` for Claude). Set `HANDOFF_PASSTHROUGH_ENV=NAME,OTHER_NAME` to pass additional variables a task needs. The same filter applies to verification commands, which run code the workers wrote. Known inherited credential values are redacted from stored agent output, and event and error logs are created with owner-only permissions. Redaction of saved logs cannot hide a credential from an agent that can read it through its tools; pass only credentials that agent needs.
 
 ## Use from any directory

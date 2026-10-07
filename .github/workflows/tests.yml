@@ -1,0 +1,25 @@
+name: Tests
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.9", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python3 -m unittest discover -s tests
+      - run: |
+          python3 tests/test_activity.py
+          python3 tests/test_isolation.py
+          python3 tests/test_process_runner.py
+          python3 tests/test_run_control.py
+          python3 tests/test_supervisor_e2e.py
+      - run: |
+          python3 -m pip install .
+          cd /tmp
+          handoff --help
+          handoff-ui --help

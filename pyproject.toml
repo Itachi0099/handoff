@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cli-agent-handoff"
+version = "0.1.0"
+description = "Local CLI agent planning, isolated workers, and review"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = []
+
+[project.scripts]
+handoff = "handoff_app.handoff:main"
+handoff-ui = "handoff_app.webui:main"
+
+[tool.setuptools]
+packages = ["handoff_app"]
+
+[tool.setuptools.data-files]
+"share/handoff" = ["handoff.py", "webui.py"]
+"share/handoff/schemas" = ["schemas/handoff.schema.json", "schemas/worker.schema.json"]
+"share/handoff/web" = ["web/index.html"]
+"share/handoff/web/assets" = ["web/assets/agent-codex.svg", "web/assets/agent-claude.svg", "web/assets/agent-antigravity.svg"]

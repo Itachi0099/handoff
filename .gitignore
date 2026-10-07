@@ -3,3 +3,6 @@ runs/
 __pycache__/
 .review-repo/
 .DS_Store
+build/
+dist/
+*.egg-info/

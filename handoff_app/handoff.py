@@ -25,6 +25,8 @@ from . import verifier
 
 
 ROOT = Path(__file__).resolve().parents[1]
+if not (ROOT / "schemas").is_dir():
+    ROOT = Path(sys.prefix) / "share" / "handoff"
 DEFAULTS = {"leader": "codex", "follower": "agy"}
 DEFAULT_PLAN_TIMEOUT = 900
 DEFAULT_WORKER_TIMEOUT = 1800
