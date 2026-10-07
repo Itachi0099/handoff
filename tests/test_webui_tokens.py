@@ -1,0 +1,66 @@
+"""Token reporting across leader stages and failed workers."""
+
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+from handoff_app import webui
+
+
+class TokenReportingTests(unittest.TestCase):
+    def test_usage_distinguishes_zero_from_missing_and_counts_claude_cache(self):
+        self.assertIsNone(webui.token_count({}))
+        self.assertEqual(webui.token_count({"total_tokens": 0}), 0)
+        self.assertEqual(webui.token_count({"input_tokens": 10, "output_tokens": 2,
+                                           "cache_read_input_tokens": 30,
+                                           "cache_creation_input_tokens": 8}), 50)
+        self.assertEqual(webui.token_count({"input_tokens": 10, "output_tokens": 2,
+                                           "cached_input_tokens": 5}), 12)
+
+    def test_detail_recovers_both_leader_stages_and_failed_worker_usage(self):
+        with tempfile.TemporaryDirectory() as directory:
+            run = Path(directory)
+            (run / "state.json").write_text(json.dumps({"status": "failed", "workers": [
+                {"id": "01", "status": "failed"}, {"id": "02", "status": "failed"}]}))
+            (run / "plan.jsonl").write_text('invalid line\n' + json.dumps({
+                "type": "turn.completed", "usage": {"input_tokens": 100, "output_tokens": 20}})
+                + '\n' + json.dumps({"type": "turn.completed", "usage": {"total_tokens": 30}}))
+            (run / "resume.jsonl").write_text(json.dumps({"type": "result", "usage": {
+                "input_tokens": 40, "output_tokens": 10, "cache_read_input_tokens": 20}}))
+            worker = run / "workers" / "01"
+            worker.mkdir(parents=True)
+            (worker / "result.json").write_text(json.dumps({"status": "failed"}))
+            (worker / "events.jsonl").write_text(json.dumps({"event": "result", "result": {
+                "status": "error", "usage": {"total_tokens": 9}}}))
+            data = webui.detail(run)
+            self.assertEqual(data["leader_usage"]["plan"], {"total_tokens": 150, "started": True})
+            self.assertEqual(data["leader_usage"]["resume"]["total_tokens"], 70)
+            self.assertEqual(data["workers"][0]["token_count"], 9)
+            self.assertIsNone(data["workers"][1]["token_count"])
+            (run / "resume.jsonl").unlink()
+            self.assertEqual(webui.detail(run)["leader_usage"]["resume"],
+                             {"total_tokens": None, "started": False})
+
+    @unittest.skipUnless(shutil.which("node"), "Node is required for UI JavaScript checks")
+    def test_ui_token_labels(self):
+        html = (Path(__file__).resolve().parents[1] / "web/index.html").read_text()
+        function = html.split("    function tokenText(", 1)[1].split("    function render(data)", 1)[0]
+        script = "function tokenText(" + function + """
+const assert = require('node:assert/strict');
+assert.equal(tokenText(null), 'Unavailable');
+assert.equal(tokenText(undefined), 'Unavailable');
+assert.equal(tokenText(null, {active:true}), 'Pending');
+assert.equal(tokenText(null, {started:false}), 'Not run');
+assert.equal(tokenText(0), '0');
+assert.equal(tokenText(122), '122');
+assert.equal(tokenText(1500), '1.5k');
+"""
+        result = subprocess.run(["node", "-e", script], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

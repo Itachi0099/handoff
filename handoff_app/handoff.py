@@ -36,6 +36,7 @@ REGISTRY = Path.home() / ".local" / "state" / "codex-antigravity" / "runs.jsonl"
 DASHBOARD_URL = "http://127.0.0.1:8765"
 ACTIVE_STATUSES = ("launching", "planning", "delegated", "preparing", "workers_running",
                    "merging", "resuming")
+TERMINAL_STATUSES = ("completed", "completed_with_errors", "failed", "cancelled")
 # No leading "-" (would read as a CLI flag), whitespace, quotes or backslashes.
 MODEL_VALUE = re.compile(r"[^\s\-\"'\\][^\s\"'\\]{0,199}")
 EFFORT_VALUE = re.compile(r"[a-z][a-z0-9_-]{0,31}")
@@ -63,18 +64,35 @@ def cross_worker_reads(events, worker_id):
     return sorted(others)
 
 
-def save(path, data):
+def save(path, data, allow_terminal_update=False):
+    if path.name == "state.json":
+        with run_control._owner_lock(path):
+            if path.exists():
+                current = json.loads(path.read_text())
+                if current.get("status") in TERMINAL_STATUSES and not allow_terminal_update:
+                    if data.get("status") in ACTIVE_STATUSES:
+                        raise process_runner.CancelledError("run already reached a terminal state")
+                    return
+            run_control._save_unlocked(path, data)
+        return
     temporary = path.with_suffix(path.suffix + ".tmp")
     temporary.write_text(json.dumps(data, indent=2) + "\n")
     temporary.replace(path)
 
 
-def dashboard_running():
+def dashboard_running(port=None):
+    url = f"http://127.0.0.1:{port}" if port is not None else DASHBOARD_URL
     try:
-        with urlopen(DASHBOARD_URL + "/api/runs", timeout=0.4) as response:
-            return isinstance(json.load(response), list)
+        with urlopen(url + "/api/health", timeout=0.4) as response:
+            return json.load(response) == {"status": "ok", "service": "handoff"}
     except Exception:
-        return False
+        pass
+    try:
+        with urlopen(url + "/api/runs", timeout=0.4) as response:
+            return response.status == 200
+    except Exception:
+        pass
+    return False
 
 
 def ensure_dashboard():
@@ -124,7 +142,7 @@ def fail_launch(workspace, run_id, exc):
 
 def start(task, count, workspace=None, leader=None, follower=None,
           leader_model=None, follower_model=None, leader_effort=None, follower_effort=None,
-          run_id=None, in_place=False, verify_cmd=None):
+          run_id=None, in_place=False, verify_cmd=None, plan_file=None):
     workspace = Path(workspace or Path.cwd()).expanduser().resolve()
     leader = leader or DEFAULTS["leader"]
     follower = follower or DEFAULTS["follower"]
@@ -140,6 +158,8 @@ def start(task, count, workspace=None, leader=None, follower=None,
             validate_agent_value(kind, value)
         if run_id and str(uuid.UUID(run_id)) != run_id:
             raise ValueError("Invalid run ID")
+        for agent in {leader, follower}:
+            agent_cli.preflight(agent)
     except Exception as exc:
         fail_launch(workspace, run_id, exc)
         raise
@@ -166,6 +186,35 @@ def start(task, count, workspace=None, leader=None, follower=None,
         registry.write(json.dumps({"run": str(run), "workspace": str(workspace),
                                    "started_at": state["started_at"]}) + "\n")
     ensure_dashboard()
+    if plan_file:
+        from . import plan_loader
+        plan = plan_loader.load_plan(plan_file, workspace=workspace, default_count=count)
+        workers = plan["workers"]
+        state["status"] = "delegated"
+        state["plan_skipped"] = True
+        state["worker_count"] = len(workers)
+        state["workers"] = [{"id": f"{i:02d}", "title": worker["title"],
+                              "status": "pending"} for i, worker in enumerate(workers, 1)]
+        save(run / "plan.json", plan)
+        save(state_path, state)
+        synthetic_event = {
+            "stage": "plan",
+            "at": time.time(),
+            "item": {
+                "type": "agent_message",
+                "text": f"Plan loaded from pre-existing document: {len(workers)} worker assignment(s) ready. Planning skipped."
+            }
+        }
+        (run / "plan.jsonl").write_text(json.dumps(synthetic_event) + "\n")
+        journal.record_step(run, "PLAN", "COMPLETED", metadata={"skipped": True, "source": str(plan_file)})
+        with (run / "runner.stdout.txt").open("w") as stdout, \
+             (run / "runner.stderr.txt").open("w") as stderr:
+            supervisor = subprocess.Popen([sys.executable, str(ROOT / "handoff.py"), "supervise", str(run)],
+                                          cwd=workspace, stdin=subprocess.DEVNULL, stdout=stdout,
+                                          stderr=stderr, start_new_session=True)
+        run_control.record_owner(run, supervisor.pid, "supervise")
+        print(run)
+        return
     prompt = (f"You are coordinating {count} independent {follower} CLI followers. "
               "Inspect the workspace yourself before assigning work. Use available tools to read relevant project files. "
               "Record concrete research findings with the relative file path or other source for each finding in the research array. "
@@ -411,11 +460,30 @@ def _supervise(run, state):
                 for worker in state["workers"]:
                     if worker["id"] == result["id"]:
                         worker["status"] = result["status"]
+                        if result.get("error"):
+                            worker["error"] = result["error"]
                 save(state_path, state)
         if run_control.cancel_requested(run):
             raise process_runner.CancelledError("cancelled while workers were running")
         aggregate = {"task": state["task"],
                      "workers": [results[f"{i:02d}"] for i in range(1, len(assignments) + 1)]}
+        worker_errors = [f"Worker {w['id']}: {w.get('error', 'failed')}"
+                         for w in aggregate["workers"] if w["status"] == "failed"]
+        if worker_errors:
+            state["error"] = "\n".join(worker_errors)
+        save(run / "aggregate.json", aggregate)
+        if not any(w["status"] == "completed" for w in aggregate["workers"]):
+            state.update(status="failed", completed_at=time.time(),
+                         workers_finished_at=time.time(),
+                         error="Zero successful workers; no implementation was integrated.\n"
+                               + "\n".join(worker_errors))
+            state["changes"] = {"state": "none", "merged": [], "conflicts": [],
+                                "excluded_failed_workers": list(results)}
+            state["final"] = state["error"]
+            (run / "final.txt").write_text(state["final"] + "\n")
+            save(state_path, state)
+            print(state["error"], file=sys.stderr)
+            return
         integration = None
         if base:
             state["status"] = "merging"
@@ -501,6 +569,13 @@ def _supervise(run, state):
                       or bool(integration and integration["conflicts"])
                       or bool(integration_v_res is not None and not integration_v_res.passed))
         state["status"] = "completed_with_errors" if had_errors else "completed"
+        errors = worker_errors[:]
+        if integration and integration["conflicts"]:
+            errors.append("Integration conflicts: " + ", ".join(integration["conflicts"]))
+        if integration_v_res is not None and not integration_v_res.passed:
+            errors.append("Integration verification failed: "
+                          + (integration_v_res.error_message or str(integration_v_res.exit_code)))
+        state["error"] = "\n".join(errors) or None
         state["final"] = final
         state["completed_at"] = time.time()
         save(state_path, state)
@@ -572,7 +647,7 @@ def _apply_run(run, dry_run=False, keep=False):
         if not keep and not result.get("conflicts"):
             isolation.cleanup(base)
             changes["worktrees_removed"] = True
-        save(state_path, state)
+        save(state_path, state, allow_terminal_update=True)
         journal.record_step(run, "APPLY", "COMPLETED", metadata={"apply_result": result})
         return result
     except SystemExit:
@@ -595,7 +670,7 @@ def _discard_run(run):
     if changes.get("state") == "pending_apply":
         changes["state"] = "discarded"
     changes["worktrees_removed"] = True
-    save(state_path, state)
+    save(state_path, state, allow_terminal_update=True)
     print(f"Removed worktrees and branches for {run.name}; {run / 'final.patch'} is kept.")
 
 
@@ -613,6 +688,11 @@ def show_diff(run, worker=None, stat=False):
 
 
 def cancel_run(run, force=False):
+    with run_control._owner_lock(run / "state.json"):
+        return _cancel_run(run, force)
+
+
+def _cancel_run(run, force=False):
     state_path = run / "state.json"
     state = json.loads(state_path.read_text())
     if state.get("status") not in ACTIVE_STATUSES:
@@ -638,7 +718,7 @@ def cancel_run(run, force=False):
     for step in ("PLAN", "PREPARE", "MERGE", "VERIFY", "REVIEW"):
         if journal.get_step_status(run, step) == "STARTED":
             journal.record_step(run, step, "FAILED", metadata={"error": state["error"]})
-    save(state_path, state)
+    run_control._save_unlocked(state_path, state)
     print(f"Supervisor was {owner}; killed {len(killed)} orphaned agent process group(s). "
           "Run marked failed; worktrees are kept (handoff discard removes them).")
 
@@ -773,6 +853,7 @@ def main():
   handoff                               Interactive guided setup wizard in current directory
   handoff start "Fix issue in auth"     Start run with default profile (testing)
   handoff start "Refactor UI" -w 2      Start run with 2 parallel workers
+  handoff start "Build feature" --lead codex --lead-model gpt-6.1-sol --lead-effort medium --follower agy --follower-model gemini-3.8-flash-low -w 2
   handoff start "Task" --select         Interactively choose lead/worker agents and models
   handoff status                        Show status of the latest run in workspace
   handoff status --list                 List recent runs in current workspace
@@ -787,7 +868,7 @@ def main():
 
     parser = argparse.ArgumentParser(
         prog="handoff",
-        description="One leader plan, concurrent followers, one leader resume.",
+        description="One leader plan, concurrent followers, one fresh leader review.",
         epilog=main_examples,
         formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -798,13 +879,22 @@ def main():
         help="start a coordinated run with parallel workers",
         epilog="""examples:
   handoff start "Find and fix bug in auth module"
-  handoff start "Audit test coverage" --workers 3
+  handoff start "Audit test coverage" -w 3
   handoff start "Refactor parser" --lead claude --lead-model opus --follower agy
-  handoff start "Analyze project" --select""",
+  handoff start "Build feature" --lead codex --lead-model gpt-6.1-sol --lead-effort medium --follower agy --follower-model gemini-3.8-flash-low -w 2
+  handoff start "Analyze project" --select
+  handoff start "Fix backend" --verify-cmd 'cd backend && bun test'
+
+Before planning, Antigravity is checked for required streaming and structured-output
+options. The adapter is verified with agy 1.2.15.
+Install dependencies and generate required clients in isolated worktrees before
+testing; --verify-cmd selects checks and does not prepare dependencies.
+If every worker fails, the run ends as failed and skips verification and lead review.
+Use handoff status <run-id> to inspect errors; failed worktrees are kept.""",
         formatter_class=argparse.RawDescriptionHelpFormatter
     )
     start_parser.add_argument("task", help="task description for the leader coordinator")
-    start_parser.add_argument("--workers", "--parallel", type=int, default=3,
+    start_parser.add_argument("-w", "--workers", "--parallel", type=int, default=3,
                               choices=range(1, 5),
                               help="number of parallel workers (1-4; defaults to 3)")
     start_parser.add_argument("--leader", "--lead", choices=agent_cli.AGENTS,
@@ -827,7 +917,22 @@ def main():
     start_parser.add_argument("--in-place", action="store_true",
                               help="run workers directly in the workspace (no worktree isolation)")
     start_parser.add_argument("--verify-cmd", default=None,
-                              help="override verification command for workers and integration")
+                              help="override checks run in each worker and the integration tree; "
+                                   "otherwise detect from project files")
+    start_parser.add_argument("--plan", "--plan-file", dest="plan_file", default=None,
+                              help="path to a pre-existing plan document (JSON or Markdown) to skip planning")
+
+    retry_parser = commands.add_parser(
+        "retry",
+        help="rerun a failed worker and re-trigger review",
+        epilog="""examples:
+  handoff retry 1eada087 --worker 02
+  handoff retry 1eada087 --worker 02 --without-context"""
+    )
+    retry_parser.add_argument("run", help="path or ID of the run directory")
+    retry_parser.add_argument("-w", "--worker", required=True, help="worker ID, e.g. 01, 02")
+    retry_parser.add_argument("--without-context", action="store_true",
+                              help="restart worker without previous failure context (clean worktree)")
 
     supervise_parser = commands.add_parser(
         "supervise",
@@ -846,7 +951,14 @@ def main():
   handoff status                        Show status of latest run in current workspace
   handoff status --list                 List recent runs in current workspace
   handoff status 1eada087               Show status for run matching ID or prefix
-  handoff status /path/to/run           Show status for run at explicit directory path""",
+  handoff status /path/to/run           Show status for run at explicit directory path
+
+Status includes worker errors and the top-level failure cause.
+completed: all workers and review finished without recorded errors.
+completed_with_errors: review finished with worker, merge, or verification errors.
+failed: planning, integration, or review failed, or every worker failed.
+cancelled: a cancellation request stopped the run.
+Completion does not certify that the task succeeded; inspect the results and diff.""",
         formatter_class=argparse.RawDescriptionHelpFormatter
     )
     status_parser.add_argument("run", nargs="?", default=None,
@@ -993,12 +1105,20 @@ def main():
             start(args.task, args.workers, workspace, args.leader, args.follower,
                   args.leader_model, args.follower_model, args.leader_effort,
                   args.follower_effort, getattr(args, "run_id", None), args.in_place,
-                  verify_cmd=args.verify_cmd)
+                  verify_cmd=args.verify_cmd, plan_file=getattr(args, "plan_file", None))
         except ValueError as exc:
             parser.error(str(exc))
         except (KeyboardInterrupt, process_runner.CancelledError):
             print("Handoff cancelled.", file=sys.stderr)
             sys.exit(130)
+    elif args.command == "retry":
+        try:
+            run = resolve_run(args.run)
+            from . import worker_retry
+            worker_retry.retry_worker(run, args.worker, with_context=not args.without_context)
+            print(f"Worker {args.worker} retried successfully.")
+        except Exception as exc:
+            parser.error(str(exc))
     elif args.command == "models":
         try:
             available = agent_cli.models(args.agent, refresh=args.refresh)
@@ -1043,11 +1163,15 @@ def main():
                 print(f"Showing latest run: {run.name}", file=sys.stderr)
             show_status(run)
     elif args.command == "ui":
-        if args.port == 8765 and dashboard_running():
-            print(f"Handoff dashboard already running: {DASHBOARD_URL}")
+        url = f"http://127.0.0.1:{args.port}"
+        if dashboard_running(args.port):
+            print(f"Handoff dashboard already running: {url}")
         else:
-            subprocess.run([sys.executable, str(ROOT / "webui.py"), "--port", str(args.port)],
-                           check=True)
+            try:
+                subprocess.run([sys.executable, str(ROOT / "webui.py"), "--port", str(args.port)],
+                               check=True)
+            except subprocess.CalledProcessError as exc:
+                sys.exit(exc.returncode)
 
 
 if __name__ == "__main__":

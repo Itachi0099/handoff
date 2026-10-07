@@ -1,20 +1,20 @@
 # Handoff project notes
 
-These notes describe the `review-improvements` worktree, not the older Python files at the project root.
+These notes describe the application in this repository's `handoff_app/` directory. The root `handoff.py` and `webui.py` are compatibility launchers; the shell function uses the root launcher.
 
-- [Current implementation](current-implementation.md): how a run starts, stores data, isolates edits, and ends.
-- [Next work](next-work.md): prioritized tasks, acceptance checks, and known limits.
+- [Current implementation](current-implementation.md): lifecycle, storage, isolation, verification, and dashboard behavior.
+- [Next work](next-work.md): remaining compatibility and architecture work.
+- [October 1 audit](audit-2026-10-01.md): findings and their fixes.
 
-The implementation is in `../review-improvements/` on branch `review-improvements` at commit `93fb84d`. Its Git repository lives in `../.review-repo/`. The root `handoff.py` and the shell function that points to it still use the older implementation. The new worktree has not been tested with live Codex, Antigravity, or Claude CLI runs.
-
-To run the worktree's checks:
+Run checks from the repository root:
 
 ```sh
-cd review-improvements
-python3 tests/test_process_runner.py
+python3 -m unittest discover -s tests
+python3 tests/test_activity.py
 python3 tests/test_isolation.py
-python3 tests/test_supervisor_e2e.py
+python3 tests/test_process_runner.py
 python3 tests/test_run_control.py
+python3 tests/test_supervisor_e2e.py
 ```
 
-On this machine, set `PYTHONPYCACHEPREFIX=/private/tmp/orch_poc-pycache` for these commands because the default Python cache location is restricted.
+CI runs these checks on Python 3.9 and 3.13 and checks the installed CLI entry points. Tests use fake agent responses; fresh model runs remain necessary to establish live CLI compatibility.

@@ -82,7 +82,9 @@ The default is three workers; `--workers` accepts 1–4. For edits to one featur
 
 Worktrees are stored under `~/.local/state/codex-antigravity/worktrees/<run-id>/` by default. Worktrees automatically copy ignored files like `.env` when present in the workspace. The snapshot does not modify the user's Git index or branch, but adds `.handoff/` and `.handoff-review/` to the repository's local Git exclude file. Agent subprocesses run with bounded timeouts (15 minutes for planning and review, 30 minutes for workers).
 
-`completed` in `state.json` means all workers and final review finished without a worker or integration error. It does not certify that the task succeeded. `completed_with_errors` means review finished but a worker failed or an integration conflict occurred. `failed` means planning, integration, or review failed; `cancelled` means a cancellation request stopped the run. Worktrees remain available for inspection after failure or cancellation.
+All three agents receive prompts through stdin. Input delivery runs alongside output draining and timeout/cancellation checks. Worker and integration verification can be selected with `--verify-cmd`; automatic JavaScript detection uses `packageManager` or a Bun, pnpm, yarn, or npm lockfile, defaulting to npm for a declared test script. Projects without a test script are skipped unless they select Bun. The selected package manager must be installed.
+
+`completed` in `state.json` means all workers and final review finished without a worker or integration error. It does not certify that the task succeeded. `completed_with_errors` means review finished but a worker failed or an integration conflict occurred. `failed` means planning, integration, or review failed, or every worker failed (verification and lead review are skipped in that case); `cancelled` means a cancellation request stopped the run. Worktrees remain available for inspection after failure or cancellation.
 
 Inspect and apply an isolated run with:
 
@@ -160,4 +162,23 @@ python3 tests/test_process_runner.py
 python3 tests/test_run_control.py
 python3 tests/test_supervisor_e2e.py
 ```
-The script entry points also work from other directories: `python3 /path/to/orch_poc/handoff.py --help`.
+The script entry points also work from other directories: `python3 /path/to/handoff/handoff.py --help`.
+
+
+### Antigravity adapter compatibility
+
+The stream-input adapter is verified with `agy 1.2.15`. It sends one NDJSON
+`{"event":"user","message":{"content":"..."}}` record through stdin with
+`--input-format stream-json --output-format stream-json`, without a print flag.
+Before planning, Handoff checks that the installed CLI advertises the required
+streaming and structured-output options. This capability check does not prove
+protocol compatibility for every other version. To test a replacement CLI:
+
+```sh
+HANDOFF_TEST_AGY_LIVE=1 python3 -m unittest discover -s tests -p test_agy_adapter.py
+```
+
+This opt-in test uses the installed CLI and account and makes one model request.
+Set `HANDOFF_TEST_AGY_MODEL` to override its `gemini-3.8-flash-low` model.
+Nonzero CLI exits include a redacted stderr excerpt in worker and top-level run
+errors; the complete stderr file remains available beside the event log.

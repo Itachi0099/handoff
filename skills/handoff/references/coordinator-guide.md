@@ -9,7 +9,7 @@ When an agent (Codex, Antigravity, or Claude Code) is invoked as the **Lead** du
 1. **Workspace Inspection**: You must inspect the workspace using read-only tools (`view_file`, `cat`, `grep`, `find`, `git status`). Do NOT guess file names or directory layouts.
 2. **Sourced Research**: Formulate specific findings linked to actual files in the workspace.
 3. **Partitioning**: Split the user's task into **exactly `N`** bounded, independent worker assignments (`N` is specified in the system prompt).
-4. **Structured Plan Output**: Emit a valid JSON response adhering strictly to [`handoff.schema.json`](file:///Users/neohbz/Workspace/orch_poc/schemas/handoff.schema.json).
+4. **Structured Plan Output**: Emit a valid JSON response adhering strictly to [`handoff.schema.json`](/Users/neohbz/Workspace/handoff/schemas/handoff.schema.json).
 5. **No File Modifications**: You must **NOT** create, edit, or delete any files in the workspace during the planning turn.
 
 ---

@@ -106,19 +106,19 @@ class TestVerifier(unittest.TestCase):
         pkg = self.workspace / "package.json"
         pkg.write_text(json.dumps({"scripts": {"test": "jest"}}))
         cmd = detect_verification_command(self.workspace)
-        self.assertEqual(cmd, "bun run test")
+        self.assertEqual(cmd, "npm run test")
 
     def test_detect_package_json_without_test_script(self):
         pkg = self.workspace / "package.json"
         pkg.write_text(json.dumps({"scripts": {"build": "tsc"}}))
         cmd = detect_verification_command(self.workspace)
-        self.assertEqual(cmd, "bun test")
+        self.assertIsNone(cmd)
 
     def test_detect_package_json_malformed(self):
         pkg = self.workspace / "package.json"
         pkg.write_text("{malformed json")
         cmd = detect_verification_command(self.workspace)
-        self.assertEqual(cmd, "bun test")
+        self.assertIsNone(cmd)
 
     def test_detect_pytest_ini(self):
         ini = self.workspace / "pytest.ini"

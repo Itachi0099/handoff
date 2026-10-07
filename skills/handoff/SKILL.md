@@ -98,7 +98,7 @@ When invoked as the coordinator (`planning` status):
 - **Independent assignments**: Split implementation into exactly `N` disjoint assignments. Assign distinct files/directories to each worker to avoid Git merge conflicts.
 - **Paths**: Use paths relative to the workspace root, never absolute paths (workers run in isolated worktree copies).
 - **Success criteria**: Give each worker one concrete, verifiable success criterion.
-- **Strict rule**: Do NOT make file edits during planning. Output JSON matching [`handoff.schema.json`](file:///Users/neohbz/Workspace/orch_poc/schemas/handoff.schema.json).
+- **Strict rule**: Do NOT make file edits during planning. Output JSON matching [`handoff.schema.json`](/Users/neohbz/Workspace/handoff/schemas/handoff.schema.json).
 - See detailed guidance in [references/coordinator-guide.md](references/coordinator-guide.md).
 
 ### 3. Worker / Follower Agent (Execution Phase)
@@ -106,7 +106,7 @@ When invoked as a follower (`workers_running` status):
 - **Isolated directory**: Work strictly inside your assigned directory (the worktree root provided).
 - **No Git commands**: Do NOT run `git commit`, `git checkout`, `git reset`, `git stash`, `git merge`, or `git rebase`. Your changes are committed automatically by the supervisor upon completion.
 - **Artifact jail**: Do NOT inspect `.handoff/runs/<run-id>/workers/<other-id>`. Cross-worker artifact reads fail the run.
-- **Structured result**: Return a concise JSON object conforming to [`worker.schema.json`](file:///Users/neohbz/Workspace/orch_poc/schemas/worker.schema.json) with `summary`, `findings`, `files_examined`, `recommended_changes`, and `unresolved_questions`.
+- **Structured result**: Return a concise JSON object conforming to [`worker.schema.json`](/Users/neohbz/Workspace/handoff/schemas/worker.schema.json) with `summary`, `findings`, `files_examined`, `recommended_changes`, and `unresolved_questions`.
 - See detailed guidance in [references/worker-guide.md](references/worker-guide.md).
 
 ### 4. Lead Reviewer Agent (Review Phase)

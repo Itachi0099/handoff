@@ -105,43 +105,33 @@ def _clean_process_group(pgid: int, grace: float = 1.0, proc: Optional[subproces
 
 
 def detect_verification_command(cwd: Union[Path, str]) -> Optional[str]:
-    """Detect test suite command for a given workspace cwd.
-    
-    Deterministic precedence:
-    1. Node / JS / TS (package.json):
-       - If scripts.test exists and is non-empty:
-         - If scripts.test explicitly echoes 'no test specified' or similar placeholder, ignore or fall through?
-           We check if scripts.test is present and non-empty. If present, returns 'bun run test'.
-         - If package.json exists without scripts.test: returns 'bun test'.
-    2. Python test configuration / tests directory:
-       - If pytest configuration exists (pytest.ini, pyproject.toml with [tool.pytest] or pytest in setup.cfg):
-         returns 'pytest'.
-       - Otherwise, if a tests/ (or else test/) directory exists:
-         returns 'python3 -m unittest discover <that directory>'.
-    3. Cargo / Rust:
-       - If Cargo.toml exists: returns 'cargo test'.
-    
-    Returns None if no test suite is detected.
-    """
+    """Detect a declared test script, Bun tests, or a Python/Rust test suite."""
     path = Path(cwd)
     if not path.is_dir():
         return None
 
-    # 1. Node / package.json
     pkg_json_path = path / "package.json"
     if pkg_json_path.is_file():
         try:
             content = json.loads(pkg_json_path.read_text(encoding="utf-8"))
-            if isinstance(content, dict):
-                scripts = content.get("scripts")
-                if isinstance(scripts, dict) and "test" in scripts and str(scripts["test"]).strip():
-                    return "bun run test"
-                return "bun test"
         except (json.JSONDecodeError, OSError) as err:
             log.warning({"cwd": str(path), "error": str(err)}, "Malformed package.json encountered")
-            # If package.json is malformed, we still know it was intended as a JS/TS project;
-            # fallback to bun test
-            return "bun test"
+            return None
+        if isinstance(content, dict):
+            declared = content.get("packageManager", "")
+            manager = declared.split("@", 1)[0] if isinstance(declared, str) else ""
+            if manager not in ("bun", "pnpm", "npm", "yarn"):
+                manager = next((name for lock, name in (
+                    ("bun.lock", "bun"), ("bun.lockb", "bun"),
+                    ("pnpm-lock.yaml", "pnpm"), ("yarn.lock", "yarn"),
+                    ("package-lock.json", "npm"), ("npm-shrinkwrap.json", "npm")
+                ) if (path / lock).is_file()), "npm")
+            scripts = content.get("scripts")
+            test = scripts.get("test") if isinstance(scripts, dict) else None
+            if isinstance(test, str) and test.strip() and "no test specified" not in test.lower():
+                return f"{manager} run test"
+            if manager == "bun":
+                return "bun test"
 
     # 2. Python
     pytest_ini = path / "pytest.ini"

@@ -185,6 +185,22 @@ def choose(label, options, default):
     return answer
 
 
+def preflight(agent):
+    if agent != "agy":
+        return
+    try:
+        proc = subprocess.run(["agy", "--help"], capture_output=True, text=True,
+                              timeout=5, check=True, env=child_environment(agent))
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ValueError("Cannot inspect Antigravity CLI; install agy 1.2.15 or a compatible "
+                         "version with stream-json input/output support") from exc
+    help_text = proc.stdout + proc.stderr
+    if not all(flag in help_text for flag in ("--input-format", "--output-format", "stream-json",
+                                              "--json-schema", "--mode", "--sandbox")):
+        raise ValueError("Unsupported Antigravity CLI: stream-json input/output and structured "
+                         "results are required. Install agy 1.2.15 or a compatible version.")
+
+
 def command(agent, model, effort, workspace, prompt, schema, session_id=None, role="leader",
             add_dirs=()):
     if agent == "codex":
@@ -202,7 +218,7 @@ def command(agent, model, effort, workspace, prompt, schema, session_id=None, ro
             args += ["resume", session_id]
         return args + ["-"], prompt
     if agent == "agy":
-        args = ["agy", "-p", prompt, "--model", model, "--output-format", "stream-json",
+        args = ["agy", "--input-format", "stream-json", "--model", model, "--output-format", "stream-json",
                 "--sandbox"]
         if schema:
             args += ["--json-schema", str(schema)]
@@ -214,9 +230,10 @@ def command(agent, model, effort, workspace, prompt, schema, session_id=None, ro
             args += ["--effort", effort]
         if session_id:
             args += ["--conversation", session_id]
-        return args, None
+        message = {"event": "user", "message": {"content": prompt}}
+        return args, json.dumps(message) + "\n"
     if agent == "claude":
-        args = ["claude", "-p", prompt, "--model", model, "--output-format", "stream-json",
+        args = ["claude", "-p", "--model", model, "--output-format", "stream-json",
                 "--verbose"]
         if schema:
             args += ["--json-schema", schema.read_text()]
@@ -230,7 +247,7 @@ def command(agent, model, effort, workspace, prompt, schema, session_id=None, ro
             args += ["--add-dir", str(directory)]
         if session_id:
             args += ["--resume", session_id]
-        return args, None
+        return args, prompt
     raise ValueError("Unknown agent: " + agent)
 
 
@@ -325,7 +342,9 @@ def run(agent, model, effort, workspace, prompt, schema, log, session_id=None, r
         except OSError:
             pass
     if returncode:
-        raise RuntimeError(f"{agent} exited {returncode}; see {log} and {log.stem}.stderr.txt")
+        detail = error_path.read_text().strip()[-2000:] if error_path.is_file() else ""
+        raise RuntimeError(f"{agent} exited {returncode}; see {log} and {error_path}"
+                           + (f"\n{detail}" if detail else ""))
     events = ([session_event] if session_event else []) + final_events
     extracted_id, answer = extract(agent, events, schema,
                                    require_session=(role == "leader" and session_id is None))

@@ -135,3 +135,15 @@ class CLIStatusTests(unittest.TestCase):
         help_text = out.getvalue()
         self.assertIn("examples:", help_text)
         self.assertIn("handoff status --list", help_text)
+
+    def test_start_help_includes_w_flag_and_model_example(self):
+        out = io.StringIO()
+        with mock.patch("sys.stdout", out), \
+             self.assertRaises(SystemExit) as cm:
+            with mock.patch.object(sys, "argv", ["handoff", "start", "--help"]):
+                handoff.main()
+        self.assertEqual(cm.exception.code, 0)
+        help_text = out.getvalue()
+        self.assertIn("-w {1,2,3,4}", help_text)
+        self.assertIn("gpt-6.1-sol", help_text)
+        self.assertIn("gemini-3.8-flash-low", help_text)

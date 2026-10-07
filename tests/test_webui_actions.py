@@ -2,15 +2,56 @@
 
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 import threading
 import unittest
 from urllib import error, request
+from unittest import mock
 
 from handoff_app import webui
 
 
 class WebUIActionsTestCase(unittest.TestCase):
+    def test_runs_group_linked_worktrees_under_repository(self):
+        repo = self.temp_path / "project"
+        tree = self.temp_path / "separate-worktree"
+        repo.mkdir()
+        def git(*args):
+            subprocess.run(["git", "-C", str(repo), *args], check=True,
+                           capture_output=True, text=True)
+        git("init", "-q")
+        git("-c", "user.name=Test", "-c", "user.email=test@example.com",
+            "commit", "--allow-empty", "-qm", "Initial")
+        git("worktree", "add", "-qb", "feature/nested-ui", str(tree))
+        (tree / "subdirectory").mkdir()
+        self.make_run("main-run", state={"workspace": str(repo)})
+        self.make_run("tree-run", state={"workspace": str(tree / "subdirectory")})
+        status, _, body = self.make_request("GET", "/api/runs")
+        self.assertEqual(status, 200)
+        rows = {row["id"]: row for row in json.loads(body)}
+        self.assertEqual(rows["main-run"]["project"], str(repo.resolve()))
+        self.assertIsNone(rows["main-run"]["worktree"])
+        self.assertEqual(rows["tree-run"]["project"], str(repo.resolve()))
+        self.assertEqual(rows["tree-run"]["worktree"], str(tree.resolve()))
+        self.assertEqual(rows["tree-run"]["branch"], "feature/nested-ui")
+        git("-C", str(tree), "checkout", "--detach", "-q")
+        self.assertEqual(webui.workspace_info(str(tree))["branch"], "Detached HEAD")
+
+    def test_workspace_info_falls_back_for_non_git_and_missing_paths(self):
+        for workspace in (str(self.temp_path), str(self.temp_path / "removed"), ""):
+            with self.subTest(workspace=workspace):
+                self.assertEqual(webui.workspace_info(workspace),
+                                 {"project": workspace, "worktree": None, "branch": None})
+
+    def test_health_does_not_scan_runs_and_enforces_host(self):
+        with mock.patch.object(webui, "run_paths", side_effect=AssertionError("health scanned runs")):
+            status, _, body = self.make_request("GET", "/api/health")
+            self.assertEqual(status, 200)
+            self.assertEqual(json.loads(body), {"status": "ok", "service": "handoff"})
+            status, _, _ = self.make_request("GET", "/api/health", headers={"Host": "hostile.example"})
+            self.assertEqual(status, 403)
+
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.temp_path = Path(self.temp_dir.name)
@@ -417,6 +458,107 @@ class WebUIActionsTestCase(unittest.TestCase):
         status, _, body = self.make_request("GET", "/api/runs/nonexistent-run/diff")
         self.assertEqual(status, 404)
         self.assertEqual(json.loads(body), {"error": "Run not found"})
+
+    def test_index_serves_dark_mode_theme_support(self):
+        status, headers, body = self.make_request("GET", "/")
+        self.assertEqual(status, 200)
+        html = body.decode("utf-8")
+        self.assertIn('data-theme', html)
+        self.assertIn('theme-toggle-group', html)
+        self.assertIn('data-set-theme="light"', html)
+        self.assertIn('data-set-theme="dark"', html)
+        self.assertIn('data-set-theme="system"', html)
+        self.assertIn(':root[data-theme="dark"]', html)
+        self.assertIn('prefers-color-scheme: dark', html)
+
+    @mock.patch("handoff_app.worker_retry.retry_worker")
+    def test_retry_worker_endpoint_success(self, mock_retry):
+        run = self.make_run("run-retry-success", state={
+            "status": "completed_with_errors",
+            "workers": [
+                {"id": "01", "status": "completed"},
+                {"id": "02", "status": "failed", "error": "test failure"}
+            ]
+        })
+        status, _, body = self.post_json(f"/api/runs/{run.name}/workers/02/retry", {"with_context": True})
+        self.assertEqual(status, 202)
+        resp = json.loads(body)
+        self.assertTrue(resp["ok"])
+        self.assertEqual(resp["worker_id"], "02")
+        self.assertTrue(resp["with_context"])
+
+    def test_retry_worker_endpoint_validations(self):
+        run = self.make_run("run-retry-val", state={
+            "status": "completed_with_errors",
+            "workers": [
+                {"id": "01", "status": "completed"},
+                {"id": "02", "status": "failed", "error": "test failure"}
+            ]
+        })
+        # Invalid worker id
+        status, _, body = self.post_json(f"/api/runs/{run.name}/workers/bad/retry", {})
+        self.assertEqual(status, 400)
+        self.assertIn("two digits", json.loads(body)["error"])
+
+        # Worker not found
+        status, _, body = self.post_json(f"/api/runs/{run.name}/workers/09/retry", {})
+        self.assertEqual(status, 404)
+
+        # Worker not failed
+        status, _, body = self.post_json(f"/api/runs/{run.name}/workers/01/retry", {})
+        self.assertEqual(status, 400)
+        self.assertIn("only failed workers can be retried", json.loads(body)["error"])
+
+        # Extra keys
+        status, _, body = self.post_json(f"/api/runs/{run.name}/workers/02/retry", {"unknown": 123})
+        self.assertEqual(status, 400)
+        self.assertIn("Unexpected field", json.loads(body)["error"])
+
+    @mock.patch("subprocess.Popen")
+    @mock.patch("shutil.which", return_value="/usr/local/bin/agent")
+    @mock.patch("handoff_app.agent_cli.efforts", return_value=["low", "medium"])
+    @mock.patch("handoff_app.agent_cli.models", return_value=[("m1", "m1")])
+    def test_create_run_with_skip_planning(self, mock_models, mock_efforts, mock_which, mock_popen):
+        plan_doc = {
+            "workers": [
+                {"title": "Task 1", "worker_prompt": "Do 1", "success_criterion": "Done 1"},
+                {"title": "Task 2", "worker_prompt": "Do 2", "success_criterion": "Done 2"}
+            ]
+        }
+        body = {
+            "task": "Test skip planning",
+            "workspace": str(self.temp_path),
+            "workers": 2,
+            "leader": "codex",
+            "follower": "agy",
+            "leader_model": "m1",
+            "follower_model": "m1",
+            "skip_planning": True,
+            "plan_document": json.dumps(plan_doc)
+        }
+        status, _, res_body = self.post_json("/api/runs", body)
+        self.assertEqual(status, 202)
+        resp = json.loads(res_body)
+        self.assertIn("id", resp)
+        # Check command sent to popen
+        cmd = mock_popen.call_args[0][0]
+        self.assertIn("--plan-file", cmd)
+
+    def test_create_run_with_invalid_plan_document(self):
+        body = {
+            "task": "Test invalid plan doc",
+            "workspace": str(self.temp_path),
+            "workers": 2,
+            "leader": "codex",
+            "follower": "agy",
+            "leader_model": "m1",
+            "follower_model": "m1",
+            "skip_planning": True,
+            "plan_document": "   "
+        }
+        status, _, res_body = self.post_json("/api/runs", body)
+        self.assertEqual(status, 400)
+        self.assertIn("Provide a plan document", json.loads(res_body)["error"])
 
 
 if __name__ == "__main__":

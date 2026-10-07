@@ -105,12 +105,13 @@ def run(args, cwd, stdin_text, stdout_path, stderr_path, on_line, timeout,
     stopped_for = None
     exited_at = None
     try:
-        if stdin_text:
-            proc.stdin.write(stdin_text.encode())
-            proc.stdin.close()
+        pending_input = memoryview(stdin_text.encode()) if stdin_text else None
+        if pending_input is not None:
+            os.set_blocking(proc.stdin.fileno(), False)
+            selector.register(proc.stdin, selectors.EVENT_WRITE, "stdin")
         with _private_binary(stdout_path) as stdout, _private_binary(stderr_path) as stderr:
             streams = {"stdout": stdout, "stderr": stderr}
-            while selector.get_map():
+            while selector.get_map() or proc.poll() is None:
                 now = time.monotonic()
                 if exited_at is None and proc.poll() is not None:
                     exited_at = now
@@ -129,6 +130,18 @@ def run(args, cwd, stdin_text, stdout_path, stderr_path, on_line, timeout,
                     break
                 for key, _ in selector.select(timeout=0.2):
                     kind = key.data
+                    if kind == "stdin":
+                        try:
+                            written = os.write(key.fd, pending_input[:4096])
+                            pending_input = pending_input[written:]
+                        except BlockingIOError:
+                            continue
+                        except BrokenPipeError:
+                            pending_input = pending_input[:0]
+                        if not pending_input:
+                            selector.unregister(key.fileobj)
+                            proc.stdin.close()
+                        continue
                     chunk = os.read(key.fd, 65536)
                     if not chunk:
                         selector.unregister(key.fileobj)
@@ -163,8 +176,9 @@ def run(args, cwd, stdin_text, stdout_path, stderr_path, on_line, timeout,
         selector.close()
         if proc.poll() is None:
             _stop_group(proc)
-        for pipe in (proc.stdout, proc.stderr):
-            pipe.close()
+        for pipe in (proc.stdin, proc.stdout, proc.stderr):
+            if pipe is not None:
+                pipe.close()
         process_path.write_text(json.dumps({"pid": proc.pid, "pgid": proc.pid,
                                             "pid_start_time": pid_start_time,
                                             "started_at": started,

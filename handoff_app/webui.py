@@ -26,6 +26,9 @@ REGISTRY = Path.home() / ".local" / "state" / "codex-antigravity" / "runs.jsonl"
 # Run actions capture output with contextlib.redirect_stdout, which swaps the process-wide
 # sys.stdout, so they must not overlap across request threads.
 ACTION_LOCK = threading.Lock()
+RUN_PATHS_LOCK = threading.Lock()
+RUN_PATHS_TTL = 2.0
+_run_paths_cache = None
 
 
 def read_json(path):
@@ -43,7 +46,53 @@ def display_state(state):
     return state
 
 
+def workspace_info(workspace):
+    info = {"project": workspace, "worktree": None, "branch": None}
+    if not workspace:
+        return info
+    try:
+        result = subprocess.run(
+            ["git", "-C", workspace, "rev-parse", "--show-toplevel",
+             "--absolute-git-dir", "--git-common-dir", "--abbrev-ref", "HEAD"],
+            capture_output=True, text=True, timeout=2, check=True)
+        top, git_dir, common_dir, branch = result.stdout.strip().splitlines()
+        common = (Path(workspace) / common_dir).resolve()
+        trees = subprocess.run(
+            ["git", "-C", workspace, "worktree", "list", "--porcelain"],
+            capture_output=True, text=True, timeout=2, check=True)
+        first = trees.stdout.splitlines()[0]
+        if not first.startswith("worktree "):
+            return info
+        project = first[len("worktree "):]
+        info.update(project=project, branch=branch if branch != "HEAD" else "Detached HEAD")
+        if Path(git_dir).resolve() != common:
+            info["worktree"] = top
+    except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+        pass
+    return info
+
+
 def run_paths():
+    global _run_paths_cache
+    workspace_root = Path.home() / "Workspace"
+    try:
+        stat = REGISTRY.stat()
+        registry_version = (stat.st_mtime_ns, stat.st_size)
+    except OSError:
+        registry_version = None
+    key = (REGISTRY, workspace_root, registry_version)
+    with RUN_PATHS_LOCK:
+        now = time.monotonic()
+        if _run_paths_cache is not None:
+            cached_key, expires, paths = _run_paths_cache
+            if cached_key == key and now < expires:
+                return dict(paths)
+        paths = _scan_run_paths(workspace_root)
+        _run_paths_cache = (key, time.monotonic() + RUN_PATHS_TTL, paths)
+        return dict(paths)
+
+
+def _scan_run_paths(workspace_root):
     paths = set()
     if REGISTRY.exists():
         for line in REGISTRY.read_text().splitlines():
@@ -51,7 +100,6 @@ def run_paths():
                 paths.add(Path(json.loads(line)["run"]))
             except (ValueError, KeyError, TypeError):
                 continue
-    workspace_root = Path.home() / "Workspace"
     for pattern in (".handoff/runs/*/state.json",
                     ".handoff/*/runs/*/state.json",
                     "*/.handoff/runs/*/state.json",
@@ -157,6 +205,46 @@ def events_from_file(stage, path, limit=100):
     return events[-limit:]
 
 
+def token_count(usage):
+    if not isinstance(usage, dict):
+        return None
+    total = usage.get("total_tokens")
+    if isinstance(total, (int, float)) and not isinstance(total, bool) and total >= 0:
+        return total
+    fields = ("input_tokens", "output_tokens", "cache_creation_input_tokens",
+              "cache_read_input_tokens")
+    values = [usage[key] for key in fields if isinstance(usage.get(key), (int, float))
+              and not isinstance(usage[key], bool) and usage[key] >= 0]
+    return sum(values) if values else None
+
+
+def tokens_from_file(path):
+    turns = []
+    result = None
+    try:
+        with path.open() as stream:
+            for line in stream:
+                try:
+                    event = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if not isinstance(event, dict):
+                    continue
+                if event.get("type") == "turn.completed":
+                    count = token_count(event.get("usage"))
+                    if count is not None:
+                        turns.append(count)
+                elif event.get("type") == "result" or event.get("event") == "result":
+                    raw = event.get("result")
+                    usage = raw.get("usage") if isinstance(raw, dict) else None
+                    count = token_count(usage if usage is not None else event.get("usage"))
+                    if count is not None:
+                        result = count
+    except OSError:
+        pass
+    return result if result is not None else sum(turns) if turns else None
+
+
 def detail(run):
     state = display_state(read_json(run / "state.json") or {})
     plan = read_json(run / "plan.json")
@@ -165,17 +253,30 @@ def detail(run):
     for index, worker in enumerate(state.get("workers", [])):
         worker_id = worker["id"]
         result = read_json(run / "workers" / worker_id / "result.json")
+        count = token_count((result or {}).get("usage"))
+        if count is None:
+            directory = run / "workers" / worker_id
+            count = tokens_from_file(directory / "events.jsonl")
+            if count is None:
+                raw = read_json(directory / "raw.json") or {}
+                nested = raw.get("result")
+                count = token_count(nested.get("usage") if isinstance(nested, dict)
+                                    else raw.get("usage"))
         assignment = assignments[index] if index < len(assignments) else {}
         workers.append({**worker, "agent": (result or {}).get("agent") or state.get("follower", "agy"),
                         "model": (result or {}).get("model") or state.get("follower_model") or state.get("worker_model"),
                         "effort": state.get("follower_effort"),
                         "criterion": (result or {}).get("success_criterion") or assignment.get("success_criterion"),
-                        "result": result})
+                        "result": result, "token_count": count})
     activity = []
     for stage, path in stages(run, state):
         activity.extend(events_from_file(stage, path, 80))
     return {"id": run.name, "path": str(run), "state": state,
             "plan": plan, "workers": workers,
+            "leader_usage": {stage: {"total_tokens": tokens_from_file(run / filename),
+                                     "started": (run / filename).is_file()}
+                             for stage, filename in (("plan", "plan.jsonl"),
+                                                     ("resume", "resume.jsonl"))},
             "aggregate": read_json(run / "aggregate.json"),
             "activity": activity, "final": (run / "final.txt").read_text()
             if (run / "final.txt").is_file() else None}
@@ -225,6 +326,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         parsed = urlparse(self.path)
         path = parsed.path
+        if path == "/api/health":
+            self.json_response({"status": "ok", "service": "handoff"})
+            return
         if path == "/":
             body = (ROOT / "web" / "index.html").read_bytes()
             self.send_response(200)
@@ -350,12 +454,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def list_runs(self):
         rows = []
+        workspaces = {}
         for run in run_paths().values():
             state = read_json(run / "state.json")
             if state:
                 state = display_state(state)
+                workspace = state.get("workspace", "")
+                if workspace not in workspaces:
+                    workspaces[workspace] = workspace_info(workspace)
                 rows.append({"id": run.name, "path": str(run),
-                             "workspace": state.get("workspace", ""),
+                             "workspace": workspace, **workspaces[workspace],
                              "task": state.get("task", ""),
                              "status": state.get("status", "unknown"),
                              "started_at": state.get("started_at", run.stat().st_mtime),
@@ -415,6 +523,16 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         parts = path.strip("/").split("/")
+        if len(parts) == 6 and parts[0] == "api" and parts[1] == "runs" and parts[3] == "workers" and parts[5] == "retry":
+            run_id = parts[2]
+            worker_id = parts[4]
+            run = run_paths().get(run_id)
+            if not run:
+                self.json_response({"error": "Run not found"}, 404)
+                return
+            self.handle_retry_worker(run, worker_id, body)
+            return
+
         if len(parts) == 4 and parts[0] == "api" and parts[1] == "runs" and parts[3] in ("apply", "discard", "cancel"):
             run_id = parts[2]
             action = parts[3]
@@ -540,6 +658,45 @@ class Handler(BaseHTTPRequestHandler):
         state = read_json(run / "state.json") or {}
         self.json_response({"ok": True, "status": state.get("status", "cancelled"), "id": run.name}, 200)
 
+    def handle_retry_worker(self, run, worker_id, body):
+        extra_keys = set(body.keys()) - {"with_context"}
+        if extra_keys:
+            self.json_response({"error": f"Unexpected field(s): {', '.join(sorted(extra_keys))}"}, 400)
+            return
+        with_context = body.get("with_context", True)
+        if type(with_context) is not bool:
+            self.json_response({"error": "with_context must be a boolean"}, 400)
+            return
+        if not (isinstance(worker_id, str) and len(worker_id) == 2 and worker_id.isdigit()):
+            self.json_response({"error": "Worker ID must be two digits, for example 01"}, 400)
+            return
+
+        state = read_json(run / "state.json") or {}
+        if state.get("status") in ("launching", "planning", "merging", "resuming"):
+            self.json_response({"error": f"Run is currently active ({state.get('status')})"}, 409)
+            return
+        workers = state.get("workers", [])
+        worker = next((w for w in workers if w.get("id") == worker_id), None)
+        if not worker:
+            self.json_response({"error": f"Worker {worker_id} not found"}, 404)
+            return
+        if worker.get("status") not in ("failed", "cancelled", "completed_with_errors"):
+            self.json_response({"error": f"Worker {worker_id} is {worker.get('status')}; only failed workers can be retried"}, 400)
+            return
+
+        from . import worker_retry
+
+        def run_retry_async():
+            with ACTION_LOCK:
+                try:
+                    worker_retry.retry_worker(run, worker_id, with_context=with_context)
+                except Exception:
+                    pass
+
+        thread = threading.Thread(target=run_retry_async, daemon=True)
+        thread.start()
+        self.json_response({"ok": True, "worker_id": worker_id, "status": "workers_running", "with_context": with_context}, 202)
+
     def handle_create_run(self, body):
         try:
             task = body.get("task", "")
@@ -554,6 +711,20 @@ class Handler(BaseHTTPRequestHandler):
             count = body.get("workers")
             if type(count) is not int or count not in range(1, 5):
                 raise ValueError("Choose 1–4 parallel workers")
+
+            plan_doc_value = body.get("plan_document") or body.get("plan_file")
+            skip_planning = bool(body.get("skip_planning") or plan_doc_value)
+            loaded_plan = None
+            if skip_planning:
+                if not plan_doc_value or not isinstance(plan_doc_value, str) or not plan_doc_value.strip():
+                    raise ValueError("Provide a plan document path or content to skip planning")
+                from . import plan_loader
+                try:
+                    loaded_plan = plan_loader.load_plan(plan_doc_value, workspace=workspace, default_count=count)
+                    count = len(loaded_plan["workers"])
+                except Exception as exc:
+                    raise ValueError(f"Invalid plan document: {exc}")
+
             leader = body.get("leader") or "codex"
             follower = body.get("follower") or "agy"
             for agent in (leader, follower):
@@ -582,7 +753,17 @@ class Handler(BaseHTTPRequestHandler):
                    "worker_count": count, "started_at": time.time()}
         try:
             run.mkdir(parents=True)
-            (run / "state.json").write_text(json.dumps(initial))
+            plan_file_arg = None
+            if loaded_plan:
+                cand = (workspace / plan_doc_value).resolve() if not Path(plan_doc_value).is_absolute() else Path(plan_doc_value).resolve()
+                if cand.is_file():
+                    plan_file_arg = str(cand)
+                else:
+                    saved_path = run / "provided_plan.json"
+                    saved_path.write_text(json.dumps(loaded_plan, indent=2) + "\n")
+                    plan_file_arg = str(saved_path)
+
+            handoff.save(run / "state.json", initial)
             REGISTRY.parent.mkdir(parents=True, exist_ok=True)
             with REGISTRY.open("a") as registry:
                 registry.write(json.dumps({"run": str(run), "workspace": str(workspace),
@@ -593,6 +774,8 @@ class Handler(BaseHTTPRequestHandler):
                        "--leader-effort", efforts[0], "--follower", follower,
                        "--follower-model", models[1], "--follower-effort", efforts[1],
                        "--run-id", run_id]
+            if plan_file_arg:
+                command.extend(["--plan-file", plan_file_arg])
             with (run / "launch.stdout.txt").open("w") as stdout, \
                     (run / "launch.stderr.txt").open("w") as stderr:
                 subprocess.Popen(command, cwd=workspace, stdin=subprocess.DEVNULL,
@@ -601,7 +784,7 @@ class Handler(BaseHTTPRequestHandler):
             if run.is_dir():
                 initial["status"] = "failed"
                 initial["error"] = str(exc)
-                (run / "state.json").write_text(json.dumps(initial))
+                handoff.save(run / "state.json", initial)
             self.json_response({"error": str(exc)}, 500)
             return
         self.json_response({"id": run_id, "path": str(run)}, 202)
@@ -635,7 +818,14 @@ def main():
     parser = argparse.ArgumentParser(description="Local handoff dashboard")
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
-    server = DashboardServer(("127.0.0.1", args.port), Handler)
+    try:
+        server = DashboardServer(("127.0.0.1", args.port), Handler)
+    except OSError as exc:
+        if exc.errno == 48:
+            print(f"Error: port {args.port} is already in use.", file=sys.stderr)
+            print(f"You can specify a different port with: handoff ui --port <number>", file=sys.stderr)
+            sys.exit(1)
+        raise
     print(f"Handoff dashboard: http://127.0.0.1:{args.port}", flush=True)
     try:
         server.serve_forever()
