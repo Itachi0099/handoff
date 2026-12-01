@@ -8,6 +8,10 @@ from unittest import mock
 
 from handoff_app import worker_retry
 
+# The review must return review.schema.json; agent_cli.run refuses anything else.
+APPROVE = {"verdict": "approve", "summary": "All workers completed successfully",
+           "findings": [], "required_changes": [], "changed_files": []}
+
 
 class WorkerRetryTestCase(unittest.TestCase):
     def setUp(self):
@@ -78,7 +82,7 @@ class WorkerRetryTestCase(unittest.TestCase):
             "finished_at": 1050.0,
             "result": {"summary": "Fixed import and completed task 2"}
         }
-        mock_agent_run.return_value = ("thread-review", {"review": "All workers completed successfully", "changed_files": []})
+        mock_agent_run.return_value = ("thread-review", APPROVE)
 
         res = worker_retry.retry_worker(self.run_dir, "02", with_context=True)
         self.assertTrue(res["ok"])
@@ -127,7 +131,7 @@ class WorkerRetryTestCase(unittest.TestCase):
             "finished_at": 1050.0,
             "result": {"summary": "Completed cleanly"}
         }
-        mock_agent_run.return_value = ("thread-review", "Fresh review summary")
+        mock_agent_run.return_value = ("thread-review", APPROVE)
 
         res = worker_retry.retry_worker(self.run_dir, "02", with_context=False)
         self.assertTrue(res["ok"])
@@ -161,7 +165,7 @@ class WorkerRetryTestCase(unittest.TestCase):
             "finished_at": 1050.0,
             "result": {"summary": "Finished on retry"}
         }
-        mock_agent_run.return_value = ("thread-review", "Review done")
+        mock_agent_run.return_value = ("thread-review", APPROVE)
 
         res = worker_retry.retry_worker(self.run_dir, "02", with_context=True)
         self.assertTrue(res["ok"])
@@ -206,7 +210,7 @@ class WorkerRetryTestCase(unittest.TestCase):
             "finished_at": 1050.0,
             "result": {"summary": "Completed after resuming"}
         }
-        mock_agent_run.return_value = ("thread-review", "Review finished")
+        mock_agent_run.return_value = ("thread-review", APPROVE)
 
         res = worker_retry.resume_worker(self.run_dir, "02")
         self.assertTrue(res["ok"])
@@ -236,7 +240,7 @@ class WorkerRetryTestCase(unittest.TestCase):
             "finished_at": 1060.0,
             "result": {"summary": "Completed"}
         }
-        mock_agent_run.return_value = ("thread-review", "Full run resumed and review complete")
+        mock_agent_run.return_value = ("thread-review", APPROVE)
 
         res = worker_retry.resume_run(self.run_dir)
         self.assertTrue(res["ok"])

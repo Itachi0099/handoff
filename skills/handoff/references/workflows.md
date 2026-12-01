@@ -49,7 +49,7 @@ For automation and sequential stages, call once:
 ```sh
 handoff wait RUN_ID
 ```
-The Python process checks state locally and emits one completion event. It exits 0 for `completed`, 1 for a terminal error/cancellation, and 2 for a waiter/callback error. Its timeout leaves the run running. A yielding tool is not a completion signal: use host notifications or the longest practical tool wait rather than pulse-checking the waiter.
+The Python process checks state locally and emits one completion event. It exits 0 for `completed`, 1 for any other terminal status (including `completed_with_errors` from a `request_changes` review verdict), and 2 for a waiter/callback error. Its timeout leaves the run running. A yielding tool is not a completion signal: use host notifications or the longest practical tool wait rather than pulse-checking the waiter.
 
 When the host provides a supported notification/resume command, register its argv at launch:
 

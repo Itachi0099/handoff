@@ -144,7 +144,7 @@ When invoked as the reviewer (`resuming` status):
 - **Integration worktree**: You are placed in the integration worktree containing all merged worker commits.
 - **Verify criteria**: Check each worker's changes (`git diff <base-sha> HEAD`) against its assigned `success_criterion`.
 - **Run checks**: The supervisor has already run the verify commands and gives you their exit codes; those are authoritative. Run more checks if they help you judge the criteria.
-- **Verdict**: Return `approve` or `request_changes` with concrete `required_changes` (schema `review.schema.json`). With `--repair-rounds`, a change request goes back to the worker agent and you review again.
+- **Verdict**: Return `approve` or `request_changes` with concrete `required_changes` (schema `review.schema.json`). A review without a schema verdict fails the run. With `--repair-rounds`, a change request goes back to the worker agent and you review again. A `request_changes` verdict that is not cleared ends the run as `completed_with_errors`, and `handoff wait` exits 1.
 - **Deliverables**: Write a comprehensive, factual review in `final.txt` noting successes, failed workers, or unresolved questions.
 - See detailed guidance in [references/review-and-apply.md](references/review-and-apply.md).
 

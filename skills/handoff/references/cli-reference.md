@@ -71,7 +71,7 @@ handoff wait RUN_ID --format text            # compact text summary instead of J
 handoff wait RUN_ID --events --format text   # one line per worker, then one final line
 ```
 
-`RUN_ID` accepts the same IDs, prefixes and paths as status; omission selects the latest run. `--workspace` selects a project. Timeout defaults to 86400 seconds and does not cancel the run. Exit codes: 0 for `completed`, 1 for other terminal statuses, 2 for wait/callback errors, 130 for an interrupted wait. Emits one completion JSON object. The optional command receives that object on stdin with the run directory as cwd and a 60-second deadline. Delivery is claimed once per completion before invocation; failed delivery is recorded and not retried automatically. `notification.json` records delivery; callbacks configured at start also have private stdout/stderr logs.
+`RUN_ID` accepts the same IDs, prefixes and paths as status; omission selects the latest run. `--workspace` selects a project. Timeout defaults to 86400 seconds and does not cancel the run. Exit codes: 0 for `completed` only. 1 for every other terminal status: `completed_with_errors` (including a run whose only problem is a `request_changes` review verdict that repair did not clear), `failed` (including a review that did not return a `review.schema.json` verdict), `timed_out` and `cancelled`. 2 for wait/callback errors, 130 for an interrupted wait. A script that launches the next stage only after exit 0 therefore stops on a change request. Emits one completion JSON object. The optional command receives that object on stdin with the run directory as cwd and a 60-second deadline. Delivery is claimed once per completion before invocation; failed delivery is recorded and not retried automatically. `notification.json` records delivery; callbacks configured at start also have private stdout/stderr logs.
 
 The completion JSON has a `summary` object: status, task (clipped), per-worker status, files changed, diffstat, verification commands with exit codes, review verdict, repair rounds, scope exclusions, `final.patch` path and the next commands to run. Every text field is clipped, so the whole event stays a few KB. `--format text` prints that summary as plain lines. `--events` also prints each per-worker completion event as it is written to `progress.jsonl`, including events written before the wait began; with `--format text` each event is one line and the final event is one line, which suits a monitor that turns each output line into one notification.
 
@@ -103,9 +103,9 @@ handoff status --list        # List recent runs across the workspace
 - `workers_running`: Parallel worker processes active in their worktrees.
 - `merging`: Integrating completed worker commits into the integration branch.
 - `resuming`: Lead review agent evaluating integrated changes.
-- `completed`: All workers and review finished without errors.
-- `completed_with_errors`: Review finished, but one or more workers failed or had merge conflicts.
-- `failed`: Planning, preparation, integration, or review suffered an unrecoverable failure.
+- `completed`: All workers and review finished without errors, the integration checks passed, and the review verdict was `approve`.
+- `completed_with_errors`: Review finished, but one or more workers failed or were excluded (scope), a merge conflicted, the integration checks failed, or the review verdict was `request_changes` and repair rounds (if any) did not clear it.
+- `failed`: Planning, preparation, integration, or review suffered an unrecoverable failure, including a review that did not return a `review.schema.json` verdict, or no worker succeeded.
 - `cancelled`: Run was cancelled via `handoff cancel`.
 
 ---

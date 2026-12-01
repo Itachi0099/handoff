@@ -732,16 +732,19 @@ def render_review(review):
 
 
 def normalize_review(final, reviewer):
-    """Structured verdict when the reviewer returned one; free text keeps verdict unknown."""
-    if isinstance(final, dict) and final.get("verdict") in REVIEW_VERDICTS:
-        review = {"verdict": final["verdict"], "summary": str(final.get("summary") or ""),
-                  "findings": _strings(final.get("findings")),
-                  "required_changes": _strings(final.get("required_changes")),
-                  "changed_files": _strings(final.get("changed_files")), "reviewer": reviewer}
-        return render_review(review), review
-    text = json.dumps(final, indent=2) if isinstance(final, dict) else str(final)
-    return text, {"verdict": "unknown", "summary": text[:2000], "findings": [],
-                  "required_changes": [], "changed_files": [], "reviewer": reviewer}
+    """The reviewer's structured verdict, rendered for final.txt. A review that does not
+    return review.schema.json's verdict fails the run (agent_cli.run already refuses a
+    non-object answer for a schema run); the verdict is never guessed from free text."""
+    if not isinstance(final, dict) or final.get("verdict") not in REVIEW_VERDICTS:
+        got = (f"verdict {final.get('verdict')!r}" if isinstance(final, dict)
+               else type(final).__name__)
+        raise ValueError(f"{reviewer} review did not return a review.schema.json verdict "
+                         f"(approve or request_changes); got {got}")
+    review = {"verdict": final["verdict"], "summary": str(final.get("summary") or ""),
+              "findings": _strings(final.get("findings")),
+              "required_changes": _strings(final.get("required_changes")),
+              "changed_files": _strings(final.get("changed_files")), "reviewer": reviewer}
+    return render_review(review), review
 
 
 FENCE_LIKE = re.compile(r"<<<\s*/?\s*(?:BEGIN|END)\b[^\n]*?>>>", re.IGNORECASE)
@@ -1518,8 +1521,10 @@ Use handoff status <run-id> to inspect errors; failed worktrees are kept.""",
 
 Status includes worker errors and the top-level failure cause.
 completed: all workers and review finished without recorded errors.
-completed_with_errors: review finished with worker, merge, or verification errors.
-failed: planning, integration, or review failed, or every worker failed.
+completed_with_errors: review finished with worker, merge, or verification errors,
+  or the review verdict was request_changes (handoff wait then exits 1).
+failed: planning, integration, or review failed (including a review without a
+  review.schema.json verdict), or every worker failed.
 cancelled: a cancellation request stopped the run.
 Completion does not certify that the task succeeded; inspect the results and diff.""",
         formatter_class=argparse.RawDescriptionHelpFormatter
