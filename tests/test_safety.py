@@ -50,7 +50,7 @@ class AgyPermissionTests(unittest.TestCase):
                          self.argv("follower", None, agent="codex"))
 
 
-class IntegrationScopeTests(unittest.TestCase):
+class ScopeHarness(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.tmp = Path(self.temp.name).resolve()
@@ -76,7 +76,7 @@ class IntegrationScopeTests(unittest.TestCase):
             patch.stop()
         self.temp.cleanup()
 
-    def start(self, workers, **options):
+    def start(self, workers, workspace=None, **options):
         plan = self.tmp / "plan.json"
         plan.write_text(json.dumps({"workers": [
             {"title": f"t{i}", "worker_prompt": f"write {name}", "success_criterion": "c"}
@@ -89,9 +89,9 @@ class IntegrationScopeTests(unittest.TestCase):
         with mock.patch.object(handoff.subprocess, "Popen", side_effect=popen), \
              mock.patch.object(handoff.run_control, "record_owner"), \
              contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            handoff.start("task", len(workers), self.ws, "codex", "agy", "m", "m",
+            handoff.start("task", len(workers), workspace or self.ws, "codex", "agy", "m", "m",
                           plan_file=str(plan), **options)
-        return next((self.ws / ".handoff/runs").iterdir())
+        return next(((workspace or self.ws) / ".handoff/runs").iterdir())
 
     def fake(self, agent, model, effort, workspace, prompt, schema, log, role="leader",
              options=None, **_):
@@ -111,6 +111,8 @@ class IntegrationScopeTests(unittest.TestCase):
             handoff.supervise(run)
         return json.loads((run / "state.json").read_text())
 
+
+class IntegrationScopeTests(ScopeHarness):
     def test_worker_outside_scope_is_excluded_before_merge(self):
         run = self.start(["a.txt", "secret.env"], deny_paths=["*.env"])
         state = self.supervise(run)
@@ -150,6 +152,47 @@ class IntegrationScopeTests(unittest.TestCase):
              contextlib.redirect_stderr(io.StringIO()):
             handoff.start("t", 1, self.ws, "codex", "agy", "m", "m",
                           agy_settings=str(self.tmp / "missing.json"))
+
+
+class SubfolderScopeTests(ScopeHarness):
+    """The selected workspace is a subfolder of the repository: path limits are relative to
+    the workspace, and a change outside it is a violation."""
+
+    def setUp(self):
+        super().setUp()
+        self.app = self.ws / "app"
+        for name in ("src", "secrets"):
+            (self.app / name).mkdir(parents=True)
+            (self.app / name / ".keep").write_text("")
+        subprocess.run(["git", "add", "-A"], cwd=self.ws, check=True)
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c",
+                        "commit.gpgsign=false", "commit", "-qm", "app"], cwd=self.ws, check=True)
+
+    def test_allow_path_is_relative_to_the_workspace(self):
+        run = self.start(["src/a.txt"], workspace=self.app, allow_paths=["src/*"])
+        state = self.supervise(run)
+        self.assertEqual(state["workers"][0]["status"], "completed", state.get("error"))
+        self.assertNotIn("scope_excluded_workers", state["changes"])
+
+    def test_deny_path_is_relative_to_the_workspace(self):
+        run = self.start(["src/a.txt", "secrets/key"], workspace=self.app,
+                         deny_paths=["secrets/*"])
+        state = self.supervise(run)
+        self.assertEqual(state["changes"].get("scope_excluded_workers"), ["02"])
+        self.assertIn("denied path changed: secrets/key", state["workers"][1]["error"])
+
+    def test_change_outside_the_workspace_is_a_violation(self):
+        run = self.start(["src/a.txt", "../outside.txt"], workspace=self.app,
+                         allow_paths=["src/*", "*.txt"])
+        state = self.supervise(run)
+        self.assertEqual(state["changes"].get("scope_excluded_workers"), ["02"])
+        self.assertIn("outside the workspace: outside.txt", state["workers"][1]["error"])
+
+    def test_violations_take_the_repository_subfolder(self):
+        state = {"scope": {"allow_paths": ["src/*"], "deny_paths": ["secrets/*"]}}
+        self.assertEqual(handoff.scope_violations(state, ["app/src/a.py"], "app"), [])
+        self.assertEqual(handoff.scope_violations(state, ["app/secrets/key", "README"], "app"),
+                         ["outside the workspace: README", "denied path changed: secrets/key"])
 
 
 class FormOptionTests(unittest.TestCase):

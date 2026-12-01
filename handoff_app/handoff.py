@@ -551,7 +551,7 @@ def integrate_changes(run, state, base, aggregate):
     for worker in aggregate["workers"]:
         if worker["status"] != "completed" or not worker.get("commit"):
             continue
-        violations = scope_violations(state, worker.get("files_changed") or [])
+        violations = scope_violations(state, worker.get("files_changed") or [], base.subdir)
         if not violations:
             continue
         worker.update(status="failed", scope_violations=violations[:20],
@@ -773,15 +773,23 @@ def scope_settings(allow_paths=None, deny_paths=None, max_changed_files=None):
     return scope if any(scope.values()) else None
 
 
-def scope_violations(state, files):
+def scope_violations(state, files, subdir=""):
     """Changed files checked against the run's path allow/deny globs and file limit.
+    files are repository-root paths (git diff --name-only); subdir is the selected workspace
+    relative to the repository root (isolation.Base.subdir). Globs are matched against the
+    path relative to the workspace, and a file outside the workspace is always a violation.
     fnmatch semantics: `*` also matches `/`, so `src/*` covers everything under src/."""
     scope = state.get("scope") or {}
     if not scope:
         return []
     allowed, denied = scope.get("allow_paths") or [], scope.get("deny_paths") or []
+    prefix = subdir.strip("/") + "/" if subdir and subdir.strip("/") else ""
     violations = []
-    for path in sorted(files):
+    for repo_path in sorted(files):
+        if prefix and not repo_path.startswith(prefix):
+            violations.append(f"outside the workspace: {repo_path}")
+            continue
+        path = repo_path[len(prefix):]
         if any(fnmatch.fnmatch(path, pattern) for pattern in denied):
             violations.append(f"denied path changed: {path}")
         elif allowed and not any(fnmatch.fnmatch(path, pattern) for pattern in allowed):
@@ -897,7 +905,7 @@ def _repair_round(run, state, base, integration, cwd, number, reason, output, re
         change = isolation.commit_worker(base, "integration",
                                          message=f"handoff {run.name}: repair {number}")
         files = isolation.changed_files(base, change["commit"], since=previous)
-        violations = scope_violations(state, files)
+        violations = scope_violations(state, files, base.subdir)
         if violations:
             isolation.git(base.worktree("integration"), "reset", "-q", "--hard", previous)
             repair["last_error"] = "repair discarded, outside scope: " + "; ".join(violations[:5])

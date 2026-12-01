@@ -42,7 +42,7 @@ handoff start "<task>" [options]
 | `--verify-cmd <cmd>` | | Check the supervisor runs itself in each worker and in the integration tree. Repeat for several; they run in order, stop at the first failure, and every exit code is recorded in `verification.json`. A command with shell syntax (`&&`, `;`, `|`, `cd ...`) runs through `/bin/sh -c`; a plain one runs without a shell. | Detected from project files |
 | `--reviewer <agent>` | | Agent for the final review. `--reviewer-model` and `--reviewer-effort` go with it. | The lead agent |
 | `--independent-review` | | Refuse to start when the reviewer agent is the worker agent. | Off |
-| `--allow-path <glob>` | | Workspace-relative glob a worker may change; repeatable. A worker that changes any other file is excluded at integration. `fnmatch` style: `*` also matches `/`. | No limit |
+| `--allow-path <glob>` | | Workspace-relative glob a worker may change; repeatable. A worker that changes any other file, or any file outside the selected workspace folder, is excluded at integration. `fnmatch` style: `*` also matches `/`. | No limit |
 | `--deny-path <glob>` | | Glob a worker must not change, e.g. `'.env*'`; repeatable. | None |
 | `--max-changed-files <N>` | | Exclude a worker, or discard a repair commit, that changes more than N files. | No limit |
 | `--agy-safe` | | Run Antigravity in every role without `--dangerously-skip-permissions`. | Off |
