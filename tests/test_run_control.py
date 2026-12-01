@@ -48,6 +48,7 @@ def make_run(tmp):
     isolation.STATE_ROOT = tmp / "state"
     handoff.REGISTRY = tmp / "state/runs.jsonl"
     handoff.ensure_dashboard = lambda: None
+    handoff.agent_cli.preflight = lambda agent: None
     ws = tmp / "ws"; ws.mkdir()
     subprocess.run("git init -q && git -c commit.gpgsign=false -c user.name=t -c user.email=t@t commit -q --allow-empty -m i",
                    shell=True, cwd=ws, check=True)
@@ -60,7 +61,7 @@ def make_run(tmp):
     real = subprocess.Popen
     handoff.subprocess.Popen = lambda *a, **k: type("P", (), {"pid": 999999})() if (a and "supervise" in a[0]) else real(*a, **k)
     try:
-        handoff.start("t", 2, ws, None, None, None, None, None, None)
+        handoff.start("t", 2, ws, None, None, "m", "m", None, None)
     finally:
         handoff.subprocess.Popen = real
     run = next((ws / ".handoff/runs").iterdir())
@@ -123,11 +124,12 @@ def test_interrupt_during_planning(tmp):
         from pathlib import Path
         from handoff_app import handoff, process_runner
         handoff.REGISTRY = Path({str(tmp)!r}) / "runs.jsonl"; handoff.ensure_dashboard = lambda: None
+        handoff.agent_cli.preflight = lambda agent: None
         def fake(agent, model, effort, workspace, prompt, schema, log, cancel_path=None, **_):
             process_runner.run(["sleep", {SLEEP!r}], workspace, None, log, log.with_suffix(".err"),
                                lambda l: None, 600, cancel_path)
         handoff.agent_cli.run = fake
-        handoff.start("t", 1, Path({str(ws)!r}), None, None, None, None, None, None)
+        handoff.start("t", 1, Path({str(ws)!r}), None, None, "m", "m", None, None)
     """))
     proc = subprocess.Popen([sys.executable, str(script)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     assert wait_for(lambda: (ws / ".handoff/runs").exists() and
