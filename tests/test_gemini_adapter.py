@@ -501,6 +501,51 @@ class GeminiLaunchTests(unittest.TestCase):
         self.assertEqual(resolver[0], "gemini")
         self.assertNotEqual(resolver[1], "follower")
 
+    def test_project_env_is_not_copied_into_worktrees_of_a_gemini_run(self):
+        (self.ws / ".git" / "info" / "exclude").write_text(".env\n")  # as in a real project
+        (self.ws / ".env").write_text("DATABASE_PASSWORD=hunter22\n"
+                                      "GOOGLE_CLOUD_PROJECT=proj-env\n"
+                                      "GOOGLE_CLOUD_LOCATION=europe-west4\n")
+        seen = {}
+
+        def fake(agent, model, effort, workspace, prompt, schema, log, role="leader",
+                 options=None, **_):
+            if role == "follower":
+                seen["env_in_worktree"] = (Path(workspace) / ".env").exists()
+            return self.fake(agent, model, effort, workspace, prompt, schema, log, role=role,
+                             options=options)
+
+        env = {k: v for k, v in os.environ.items()
+               if k not in ("GOOGLE_CLOUD_PROJECT", "GOOGLE_CLOUD_LOCATION")}
+        with mock.patch.dict(os.environ, env, clear=True):
+            run = self.start(["a.txt"])
+        with mock.patch.object(handoff.agent_cli, "run", side_effect=fake):
+            handoff.supervise(run)
+        self.assertFalse(seen["env_in_worktree"])
+        state = json.loads((run / "state.json").read_text())
+        # Vertex project and location (not credentials) still reach gemini, as options.
+        self.assertEqual((state["gemini_project"], state["gemini_location"]),
+                         ("proj-env", "europe-west4"))
+        self.assertEqual(self.calls[0][2]["gemini_project"], "proj-env")
+
+    def test_copy_env_opts_back_in(self):
+        (self.ws / ".env").write_text("A=1\n")
+        run = self.start(["a.txt"], copy_env=True)
+        state = json.loads((run / "state.json").read_text())
+        self.assertEqual(handoff.worktree_copy_paths(state, self.ws), [".env"])
+        self.assertEqual(handoff.worktree_copy_paths({"follower": "gemini"}, self.ws), [])
+        self.assertEqual(handoff.worktree_copy_paths({"follower": "agy", "leader": "codex"},
+                                                     self.ws), [".env"])
+        self.assertEqual(handoff.worktree_copy_paths({"follower": "agy", "reviewer": "gemini"},
+                                                     self.ws), [])
+
+    def test_api_key_only_in_project_env_is_refused_without_copy_env(self):
+        (self.ws / ".env").write_text("GOOGLE_API_KEY=abcdefgh12345\n")
+        with mock.patch.dict(os.environ, {"PATH": os.environ.get("PATH", ""),
+                                          "HOME": str(self.tmp)}, clear=True), \
+             self.assertRaisesRegex(ValueError, "--copy-env"):
+            self.start(["a.txt"])
+
     def test_launch_validation(self):
         cases = [({"follower_effort": "high"}, "no reasoning-effort option"),
                  ({"gemini_project": "-bad"}, "Invalid --gemini-project"),

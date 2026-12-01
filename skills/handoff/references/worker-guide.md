@@ -71,4 +71,4 @@ Wait for your own required commands to finish before validation and returning th
 
 1. **Verify Your Work**: Before returning your final JSON response, run verification commands (e.g. `bun test`, `python3 -m unittest`, or a linter) within your worktree to ensure your implementation compiles and passes tests.
 2. **Respect Assigned Scope**: Focus exclusively on the files assigned in your prompt. Avoid editing global or shared configuration files (like `package.json`, root `README.md`, or top-level `__init__.py`) unless explicitly instructed, as these frequently cause merge conflicts with other concurrent workers.
-3. **Handle Missing Dependencies**: If a required directory does not exist, create it. If you need environment variables, check the local `.env` (the supervisor automatically copies `.env` into your worktree).
+3. **Handle Missing Dependencies**: If a required directory does not exist, create it. If you need environment variables, check the local `.env` (the supervisor copies the project `.env` into your worktree, except in a run that uses Gemini without `--copy-env`).

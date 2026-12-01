@@ -51,7 +51,8 @@ handoff start "<task>" [options]
 | `--gemini-policy <file>` | | Gemini policy TOML passed to every gemini call with `--policy`. | None |
 | `--safe-agent-mode` | | Both `--agy-safe` and `--gemini-safe`. | Off |
 | `--gemini-sandbox` | | Add `gemini --sandbox`. Gemini then copies the prompt into the sandboxed process's argv. | Off |
-| `--gemini-project <id>` / `--gemini-location <region>` | | Vertex AI project and location, set as `GOOGLE_CLOUD_PROJECT` / `GOOGLE_CLOUD_LOCATION` for gemini only. | From environment or `.env` |
+| `--gemini-project <id>` / `--gemini-location <region>` | | Vertex AI project and location, set as `GOOGLE_CLOUD_PROJECT` / `GOOGLE_CLOUD_LOCATION` for gemini only. | From environment, else read from the project `.env` (these two names only) |
+| `--copy-env` | | Copy the project `.env` into worker worktrees in a run where any role is Gemini. Off by default because `gemini --skip-trust` loads every variable in that file past handoff's credential filter. Without it, a `GOOGLE_API_KEY` or `GEMINI_API_KEY` that exists only in the project `.env` stops the launch. Other agents always get `.env` copied. | Off |
 | `--repair-rounds <0-3>` | | Bounded repair. A worker whose checks fail gets the fenced failing output and fixes its own worktree, then the supervisor re-runs the checks. After integration, a failed check or a `request_changes` verdict sends the combined tree back to the worker agent, which is then verified and reviewed again. One bound covers each loop. Recorded under `repair` in `state.json`. | `0` |
 | `--in-place` | | Run workers directly in workspace instead of Git worktrees. | `false` (isolated worktrees) |
 | `--run-id <uuid>` | | Explicit UUID for the run (must be unique). | Auto-generated UUID |

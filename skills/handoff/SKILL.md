@@ -99,6 +99,8 @@ handoff cache clear
 handoff ui
 ```
 
+**Gemini and `.env`:** `gemini --skip-trust` loads the `.env` of the folder it runs in, past handoff's credential filter. In a run where any role is Gemini, handoff therefore does not copy the project `.env` into worker worktrees; it carries over only `GOOGLE_CLOUD_PROJECT` and `GOOGLE_CLOUD_LOCATION`, and refuses to start if `GOOGLE_API_KEY` or `GEMINI_API_KEY` exists only there. Pass `--copy-env` to copy it anyway. A Gemini lead still plans in the workspace and sees that `.env`.
+
 ---
 
 ## Agent Roles in a Handoff Run

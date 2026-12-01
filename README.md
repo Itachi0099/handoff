@@ -128,7 +128,7 @@ Use `handoff ui --port 9000` to choose another port for manual startup. The serv
 
 The default is three workers; `--workers` accepts 1–4. For edits to one feature or file set, start with one worker. By default, each worker runs in a separate Git worktree made from a snapshot of the selected workspace, including uncommitted and untracked files that Git does not ignore. For a directory without Git, the app makes a temporary shadow repository. Workers' commits are merged into an integration worktree in worker-number order. When a worker's merge conflicts, the lead agent is asked, read-only and with the same agent options as every other call (`--agy-safe`, `--gemini-project` and so on), for the resolved contents of the conflicted files; if that fails, the worker is skipped and reported. Later workers are still considered. The original workspace is not changed until `handoff apply` is run. Use `--in-place` to run all workers directly in the workspace instead.
 
-Worktrees are stored under `~/.local/state/codex-antigravity/worktrees/<run-id>/` by default. Worktrees automatically copy ignored files like `.env` when present in the workspace. The snapshot does not modify the user's Git index or branch, but adds `.handoff/` and `.handoff-review/` to the repository's local Git exclude file. Agent subprocesses run with bounded timeouts (15 minutes for planning and review, 60 minutes for workers, 75 minutes for worker retries).
+Worktrees are stored under `~/.local/state/codex-antigravity/worktrees/<run-id>/` by default. Worktrees copy the workspace's ignored `.env` when present, except in a run where any role is Gemini (see the Gemini adapter notes); `--copy-env` copies it anyway. The snapshot does not modify the user's Git index or branch, but adds `.handoff/` and `.handoff-review/` to the repository's local Git exclude file. Agent subprocesses run with bounded timeouts (15 minutes for planning and review, 60 minutes for workers, 75 minutes for worker retries).
 
 All three agents receive prompts through stdin. Input delivery runs alongside output draining and timeout/cancellation checks. Worker and integration verification can be selected with `--verify-cmd`, repeated for several commands. The supervisor runs them itself, in order, stops at the first failure and records every exit code; a worker's claim that tests pass has no effect. A command with shell syntax such as `cd backend && bun test` runs through `/bin/sh -c` (before this change such a command was split into words and could not work); plain commands run without a shell. Otherwise automatic JavaScript detection uses `packageManager` or a Bun, pnpm, yarn, or npm lockfile, defaulting to npm for a declared test script. Projects without a test script are skipped unless they select Bun. The selected package manager must be installed.
 
@@ -245,7 +245,19 @@ Written against `gemini 0.71.1`. Every call is
 prompt on stdin: gemini prepends stdin to the empty `-p` text, so the task is not in
 the process list. `--skip-trust` is needed because headless gemini exits in an
 untrusted folder and handoff worktrees are new folders; it also makes gemini load
-that worktree's `.gemini/settings.json` and `.env`. Handoff never passes gemini's own
+that folder's `.gemini/settings.json` and `.env` into its own environment, and its
+shell commands inherit them, past handoff's credential filter. So in a run where any
+role is Gemini, handoff does not copy the project `.env` into worker worktrees. If
+that `.env` sets `GOOGLE_CLOUD_PROJECT` or `GOOGLE_CLOUD_LOCATION` (and the
+environment and `--gemini-project`/`--gemini-location` do not), handoff reads only
+those two values and passes them as if given with the flags. If it sets
+`GOOGLE_API_KEY` or `GEMINI_API_KEY` that the environment does not, the run refuses
+to start: export the key, move it to `~/.gemini/.env`, or pass `--copy-env` to copy
+`.env` into the worktrees anyway. Remaining exposure: a Gemini lead plans in the
+workspace itself and loads that `.env` there (a lead reads files, but it is told to
+plan only and runs read-only); a `.env` that is not git-ignored is part of the
+snapshot every worktree is made from; and walking up from a worktree, gemini still
+finds `~/.gemini/.env` and `~/.env`, which are the user's own files. Handoff never passes gemini's own
 `-w/--worktree`. Resume uses `--resume SESSION_ID` from the `init` event, in the same
 directory. Gemini has no structured-output flag, so the schema is appended to the
 prompt and handoff takes the JSON object from the final assistant text (after the

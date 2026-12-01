@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import fcntl
 import fnmatch
 import json
+import os
 from pathlib import Path
 import re
 import secrets
@@ -153,7 +154,8 @@ def start(task, count, workspace=None, leader=None, follower=None,
           notify=None, reviewer=None, reviewer_model=None, reviewer_effort=None,
           independent_review=False, repair_rounds=0, allow_paths=None, deny_paths=None,
           max_changed_files=None, agy_safe=False, agy_settings=None, gemini_safe=False,
-          gemini_policy=None, gemini_project=None, gemini_location=None, gemini_sandbox=False):
+          gemini_policy=None, gemini_project=None, gemini_location=None, gemini_sandbox=False,
+          copy_env=False):
     workspace = Path(workspace or Path.cwd()).expanduser().resolve()
     if on_complete is not None:
         on_complete = completion.callback_argv(json.dumps(on_complete))
@@ -216,6 +218,27 @@ def start(task, count, workspace=None, leader=None, follower=None,
                                  "effort or pass default")
         for agent in {leader, follower, reviewer} - {None}:
             agent_cli.preflight(agent)
+        if "gemini" in {leader, follower, reviewer} and not copy_env and not in_place \
+                and (workspace / ".env").is_file():
+            # The project .env is not copied into a gemini run's worktrees (see
+            # worktree_copy_paths). Carry over only the two Vertex settings it may hold.
+            public = agent_cli.gemini_public_env_values(workspace / ".env")
+            if gemini_project is None and agent_cli.GEMINI_PROJECT.match(
+                    public.get("GOOGLE_CLOUD_PROJECT", "")) and not os.environ.get("GOOGLE_CLOUD_PROJECT"):
+                gemini_project = public["GOOGLE_CLOUD_PROJECT"]
+            if gemini_location is None and agent_cli.GEMINI_LOCATION.match(
+                    public.get("GOOGLE_CLOUD_LOCATION", "")) and not os.environ.get("GOOGLE_CLOUD_LOCATION"):
+                gemini_location = public["GOOGLE_CLOUD_LOCATION"]
+            keys = [name for name in agent_cli.GEMINI_KEY_ENV
+                    if name in agent_cli._env_file_names(workspace / ".env")
+                    and not os.environ.get(name)]
+            if keys:
+                raise ValueError(
+                    f"{' and '.join(keys)} {'is' if len(keys) == 1 else 'are'} set only in "
+                    f"{workspace / '.env'}. A run with Gemini does not copy that file into worker "
+                    "worktrees, because gemini --skip-trust loads every variable in it, past "
+                    "handoff's credential filter. Export the key, put it in ~/.gemini/.env, or "
+                    "pass --copy-env to copy .env anyway.")
         if "gemini" in {leader, follower, reviewer}:
             agent_cli.preflight_gemini_auth(workspace, {"gemini_project": gemini_project,
                                                         "gemini_location": gemini_location})
@@ -248,6 +271,8 @@ def start(task, count, workspace=None, leader=None, follower=None,
         state["independent_review"] = True
     if scope:
         state["scope"] = scope
+    if copy_env:
+        state["copy_env"] = True
     if agy_safe:
         state["agy_safe"] = True
     if agy_settings:
@@ -518,6 +543,19 @@ def run_worker(run, assignment, worker_id, agent, model, effort, workspace, base
     return record
 
 
+def worktree_copy_paths(state, workspace):
+    """Ignored files copied into each worker worktree: the project's .env, except in a run
+    where any role is Gemini. gemini runs with --skip-trust, which makes it load the
+    worktree's .env into its own environment (and its shell commands'), bypassing the
+    credential filter handoff applies to agent environments. --copy-env opts back in."""
+    if not (Path(workspace) / ".env").is_file():
+        return []
+    agents = {state.get("leader"), state.get("follower"), state.get("reviewer")}
+    if "gemini" in agents and not state.get("copy_env"):
+        return []
+    return [".env"]
+
+
 def prepare_isolation(run, state, workspace, count, setup=None, copy_paths=None,
                       setup_timeout=DEFAULT_SETUP_TIMEOUT):
     """Snapshot the workspace and create one worktree per worker. Returns (base, cwds)."""
@@ -528,7 +566,7 @@ def prepare_isolation(run, state, workspace, count, setup=None, copy_paths=None,
     save(run / "state.json", state)
     cwds = {}
     if copy_paths is None:
-        copy_paths = [".env"] if (workspace / ".env").is_file() else []
+        copy_paths = worktree_copy_paths(state, workspace)
     for i in range(1, count + 1):
         worker_id = f"{i:02d}"
         if run_control.cancel_requested(run):
@@ -1459,6 +1497,10 @@ Use handoff status <run-id> to inspect errors; failed worktrees are kept.""",
                               help="Vertex AI project, set as GOOGLE_CLOUD_PROJECT for gemini only")
     start_parser.add_argument("--gemini-location", metavar="REGION",
                               help="Vertex AI location, set as GOOGLE_CLOUD_LOCATION for gemini only")
+    start_parser.add_argument("--copy-env", action="store_true",
+                              help="copy the project .env into worker worktrees in a run that "
+                                   "uses Gemini too (not done by default: gemini --skip-trust "
+                                   "loads every variable in it, past handoff's credential filter)")
     start_parser.add_argument("--repair-rounds", type=int, default=0, choices=range(0, 4),
                               help="bounded repair loop (0-3, default 0): a worker whose checks "
                                    "fail fixes its own worktree, and a failed integration check "
@@ -1720,7 +1762,8 @@ Completion does not certify that the task succeeded; inspect the results and dif
                   agy_settings=args.agy_settings,
                   gemini_safe=args.gemini_safe or args.safe_agent_mode,
                   gemini_policy=args.gemini_policy, gemini_project=args.gemini_project,
-                  gemini_location=args.gemini_location, gemini_sandbox=args.gemini_sandbox)
+                  gemini_location=args.gemini_location, gemini_sandbox=args.gemini_sandbox,
+                  copy_env=args.copy_env)
         except ValueError as exc:
             parser.error(str(exc))
         except (KeyboardInterrupt, process_runner.CancelledError):

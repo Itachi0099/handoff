@@ -148,22 +148,34 @@ def gemini_env_file(workspace, env=None):
     return None
 
 
-def _env_file_names(path):
-    """Names assigned in a dotenv file; values are never returned."""
-    names = set()
+def _env_file_pairs(path):
     try:
         lines = Path(path).read_text().splitlines()
     except (OSError, UnicodeDecodeError):
-        return names
+        return
     for line in lines:
         line = line.strip()
         if line.startswith("export "):
             line = line[7:].lstrip()
         name, sep, value = line.partition("=")
-        name = name.strip()
-        if sep and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) and value.strip().strip("'\""):
-            names.add(name)
-    return names
+        name, value = name.strip(), value.strip().strip("'\"")
+        if sep and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) and value:
+            yield name, value
+
+
+def _env_file_names(path):
+    """Names assigned in a dotenv file; values are never returned."""
+    return {name for name, _ in _env_file_pairs(path)}
+
+
+GEMINI_PUBLIC_ENV = ("GOOGLE_CLOUD_PROJECT", "GOOGLE_CLOUD_LOCATION")
+GEMINI_KEY_ENV = ("GOOGLE_API_KEY", "GEMINI_API_KEY")
+
+
+def gemini_public_env_values(path):
+    """GOOGLE_CLOUD_PROJECT and GOOGLE_CLOUD_LOCATION from a dotenv file. Only these two
+    names are read: they select a Vertex project and region and are not credentials."""
+    return {name: value for name, value in _env_file_pairs(path) if name in GEMINI_PUBLIC_ENV}
 
 
 def preflight_gemini_auth(workspace, options=None, source=None):

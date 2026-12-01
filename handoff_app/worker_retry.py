@@ -169,7 +169,7 @@ def _run_single_worker_attempt(run: Path, state_path: Path, worker_id: str,
         if state.get("isolation"):
             base = isolation.Base.from_dict(state["isolation"])
             if not with_context and not resume:
-                copy_paths = [".env"] if (workspace / ".env").is_file() else []
+                copy_paths = handoff.worktree_copy_paths(state, workspace)
                 cwd, _ = isolation.add_worktree(base, "w" + worker_id, copy_paths=copy_paths,
                                                 setup_timeout=handoff.DEFAULT_SETUP_TIMEOUT,
                                                 cancel_path=run_control.cancel_path(run),
@@ -177,7 +177,7 @@ def _run_single_worker_attempt(run: Path, state_path: Path, worker_id: str,
             else:
                 cwd = base.cwd("w" + worker_id)
                 if not cwd.is_dir():
-                    copy_paths = [".env"] if (workspace / ".env").is_file() else []
+                    copy_paths = handoff.worktree_copy_paths(state, workspace)
                     cwd, _ = isolation.add_worktree(base, "w" + worker_id, copy_paths=copy_paths,
                                                     setup_timeout=handoff.DEFAULT_SETUP_TIMEOUT,
                                                     cancel_path=run_control.cancel_path(run),
