@@ -202,3 +202,21 @@ Each item got a test that failed on the old code first, then the fix.
 | Review fixes 1-9 | `python3 -m unittest discover -s tests` | 39.8 s | 266 run, OK, 1 skipped |
 | Review fixes 1-9 | 5 standalone scripts | 0.1 + 4.5 + 2.8 + 3.5 + 1.2 s | all exit 0 |
 | Review fixes manual | dashboard on port 8797 against 61 existing runs, then stopped | ~3 s | `/` 200, `/api/runs` 200, detail has `leader_usage.repair` |
+
+## Second review findings, open (2026-12-01, not fixed; review of `28e053b..48ce951`)
+
+Until 1 and 2 are fixed, do not use `gemini` as the reviewer. Claude or Codex as lead and reviewer is not affected by 1 and 2.
+
+- [ ] 1. High. JSON extraction can flip a verdict: on a schema miss it tries nested objects and earlier turns (`agent_cli.py:226`, `:278-299`). Accept one top-level object from the final answer, else fail.
+- [ ] 2. High. Gemini reviewer cannot see the diff, plan or worker results (policy denies shell, `.handoff-review/` is git-excluded, `diff.patch` is outside the workspace). Inline a capped, fenced diff, git log and plan summary into the review prompt.
+- [ ] 3. Medium. A worker can commit `.gemini/settings.json` (maybe `.claude/settings.json`); read-only reviewer and resolver then run its hooks and MCP servers. Treat agent config dirs as path violations unless allowed.
+- [ ] 4. Medium. Gemini expands `@path`, `@agent` and a leading `/` even inside fences. Escape `@`, never start a prompt with `/`; fence worker file contents in `conflict_resolver.py:165`.
+- [ ] 5. Medium. Gemini auth preflight accepts a `.env` above the workspace, but only `workspace/.env` values reach workers (`agent_cli.py:194`, `handoff.py:225`).
+- [ ] 6. Medium. Retry whose review fails ends `completed_with_errors`, supervised run ends `failed` (`worker_retry.py:315`).
+- [ ] 7. Low. `--gemini-policy` also reaches lead, reviewer and resolver (`agent_cli.py:559`).
+- [ ] 8. Low. An unneeded API key in the project `.env` blocks launch, and the message suggests exporting it, which switches gemini to express mode (`handoff.py:232`).
+- [ ] 9. Low. A comma in `HOME`/`XDG_CACHE_HOME` splits `--policy` and silently drops the read-only policy.
+- [ ] 10. Low. `secrets/` is anchored at the root, unlike `.gitignore`; case-sensitive deny lets `Secrets/x` through on macOS.
+- [ ] 11. Low. No-survivor run shows `review: unknown` and labels handoff's own error as untrusted reviewer text (`completion.py:212`).
+- [ ] 12. Low. On a gemini non-zero exit, the error in the stdout `result` event is lost.
+- [ ] 13. Low. Dashboard form lacks `--copy-env`, `--gemini-project`, `--gemini-location`; resolver tokens not counted; resolver gets no `cancel_path`; README "Both were accepted" sentence sits above three items.
