@@ -840,8 +840,8 @@
     });
     window.addEventListener('resize',()=>{setSidebarWidth(sidebarWidth);updateSidebar();});
     setSidebarWidth(sidebarWidth);updateSidebar();
-    const names={codex:'Codex',agy:'Antigravity',claude:'Claude Code'};
-    const icons={codex:'/assets/agent-codex.svg',agy:'/assets/agent-antigravity.svg',claude:'/assets/agent-claude.svg'};
+    const names={codex:'Codex',agy:'Antigravity',claude:'Claude Code',gemini:'Gemini CLI'};
+    const icons={codex:'/assets/agent-codex.svg',agy:'/assets/agent-antigravity.svg',claude:'/assets/agent-claude.svg',gemini:'/assets/agent-gemini.svg'};
     const el=(tag,cls,text)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=String(text);return node;};
     const activitySplitKey='handoff-run-split';
     let activitySplitWidth=Number(localStorage.getItem(activitySplitKey))||40;
@@ -1103,7 +1103,7 @@
       const lines=id=>{const node=el('textarea','field');node.id=id;node.rows=2;node.spellcheck=false;return node;};
       const check=(id,label)=>{const wrap=el('label','check-row'),box=el('input');box.type='checkbox';box.id=id;wrap.append(box,document.createTextNode(' '+label));gateFields.append(wrap);return box;};
       const verifyCmds=lines('verify-cmds');field(gateFields,'Verify commands',verifyCmds,'One per line. The supervisor runs them and records each exit code. Empty: detect from project files.');
-      const reviewer=select('reviewer');fillSelect(reviewer,[['','Same as lead'],['codex','Codex'],['agy','Antigravity'],['claude','Claude Code']],'');field(gateFields,'Reviewer agent',reviewer);
+      const reviewer=select('reviewer');fillSelect(reviewer,[['','Same as lead'],['codex','Codex'],['agy','Antigravity'],['claude','Claude Code'],['gemini','Gemini CLI']],'');field(gateFields,'Reviewer agent',reviewer);
       const reviewerModel=el('input','field');reviewerModel.id='reviewer-model';reviewerModel.placeholder='Model ID (needed when the reviewer differs from the lead)';field(gateFields,'Reviewer model',reviewerModel);
       const repairRounds=select('repair-rounds');fillSelect(repairRounds,[[0,'No repair'],[1,'1 round'],[2,'2 rounds'],[3,'3 rounds']],0);field(gateFields,'Repair rounds',repairRounds,'Failed checks or a change request go back to the worker agent, up to this many times.');
       const allowPaths=lines('allow-paths');field(gateFields,'Allowed paths',allowPaths,'Globs, one per line. A worker that changes anything else is excluded.');
@@ -1111,6 +1111,7 @@
       const maxFiles=el('input','field');maxFiles.id='max-changed-files';maxFiles.type='number';maxFiles.min='1';maxFiles.placeholder='No limit';field(gateFields,'Max changed files per worker',maxFiles);
       const independentReview=check('independent-review','Require a reviewer other than the worker agent');
       const agySafe=check('agy-safe','Run Antigravity without --dangerously-skip-permissions');
+      const geminiSafe=check('gemini-safe','Run Gemini workers in auto_edit instead of yolo (shell commands denied unless a policy allows them)');
       const notifyBox=check('notify','Desktop notification per worker and at completion');
       const gateValues=()=>{const list=node=>node.value.split('\n').map(item=>item.trim()).filter(Boolean);const out={};
         if(list(verifyCmds).length)out.verify_cmds=list(verifyCmds);
@@ -1121,6 +1122,7 @@
         if(maxFiles.value)out.max_changed_files=Number(maxFiles.value);
         if(independentReview.checked)out.independent_review=true;
         if(agySafe.checked)out.agy_safe=true;
+        if(geminiSafe.checked)out.gemini_safe=true;
         if(notifyBox.checked)out.notify=true;
         return out;};
       configPanel.append(gateDetails);

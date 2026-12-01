@@ -151,7 +151,8 @@ def start(task, count, workspace=None, leader=None, follower=None,
           run_id=None, in_place=False, verify_cmd=None, plan_file=None, on_complete=None,
           notify=None, reviewer=None, reviewer_model=None, reviewer_effort=None,
           independent_review=False, repair_rounds=0, allow_paths=None, deny_paths=None,
-          max_changed_files=None, agy_safe=False, agy_settings=None):
+          max_changed_files=None, agy_safe=False, agy_settings=None, gemini_safe=False,
+          gemini_policy=None, gemini_project=None, gemini_location=None, gemini_sandbox=False):
     workspace = Path(workspace or Path.cwd()).expanduser().resolve()
     if on_complete is not None:
         on_complete = completion.callback_argv(json.dumps(on_complete))
@@ -199,8 +200,24 @@ def start(task, count, workspace=None, leader=None, follower=None,
             agy_settings = str(Path(agy_settings).expanduser().resolve())
             if not Path(agy_settings).is_file():
                 raise ValueError(f"--agy-settings file not found: {agy_settings}")
+        if gemini_policy is not None:
+            gemini_policy = str(Path(gemini_policy).expanduser().resolve())
+            if not Path(gemini_policy).is_file():
+                raise ValueError(f"--gemini-policy file not found: {gemini_policy}")
+        if gemini_project is not None and not agent_cli.GEMINI_PROJECT.match(gemini_project):
+            raise ValueError("Invalid --gemini-project")
+        if gemini_location is not None and not agent_cli.GEMINI_LOCATION.match(gemini_location):
+            raise ValueError("Invalid --gemini-location")
+        for role, agent, value in (("leader", leader, effort), ("follower", follower, follower_effort),
+                                   ("reviewer", reviewer, reviewer_effort if reviewer else None)):
+            if agent == "gemini" and value:
+                raise ValueError(f"Gemini CLI has no reasoning-effort option; drop the {role} "
+                                 "effort or pass default")
         for agent in {leader, follower, reviewer} - {None}:
             agent_cli.preflight(agent)
+        if "gemini" in {leader, follower, reviewer}:
+            agent_cli.preflight_gemini_auth(workspace, {"gemini_project": gemini_project,
+                                                        "gemini_location": gemini_location})
     except Exception as exc:
         fail_launch(workspace, run_id, exc)
         raise
@@ -234,6 +251,11 @@ def start(task, count, workspace=None, leader=None, follower=None,
         state["agy_safe"] = True
     if agy_settings:
         state["agy_settings"] = agy_settings
+    for key, value in (("gemini_safe", gemini_safe), ("gemini_policy", gemini_policy),
+                       ("gemini_project", gemini_project), ("gemini_location", gemini_location),
+                       ("gemini_sandbox", gemini_sandbox)):
+        if value:
+            state[key] = value
     save(state_path, state)
     REGISTRY.parent.mkdir(parents=True, exist_ok=True)
     with REGISTRY.open("a") as registry:
@@ -675,10 +697,14 @@ MAX_REPAIR_ROUNDS = 3
 REVIEW_VERDICTS = ("approve", "request_changes")
 
 
+AGENT_OPTION_KEYS = ("agy_safe", "agy_settings", "gemini_safe", "gemini_policy", "gemini_project",
+                     "gemini_location", "gemini_sandbox")
+
+
 def agent_options(state):
     """Keyword arguments for agent_cli.run carrying per-run CLI options. Empty when the run
     sets none, so the default call is unchanged."""
-    options = {key: state[key] for key in ("agy_safe", "agy_settings") if state.get(key)}
+    options = {key: state[key] for key in AGENT_OPTION_KEYS if state.get(key)}
     return {"options": options} if options else {}
 
 
@@ -1234,6 +1260,7 @@ def main():
   handoff apply <run-id>                Apply a finished run's patch to workspace
   handoff cancel                        Cancel active run in workspace
   handoff models agy                    List models available to Antigravity CLI
+  handoff models gemini                 List models available to Gemini CLI
   handoff ui                            Serve local web dashboard (http://127.0.0.1:8765)"""
 
     parser = argparse.ArgumentParser(
@@ -1258,9 +1285,11 @@ def main():
   handoff start "Build feature" --lead codex --lead-model gpt-6.1-sol --lead-effort medium --follower agy --follower-model gemini-3.8-flash-low -w 2
   handoff start "Analyze project" --select
   handoff start "Fix backend" --verify-cmd 'cd backend && bun test'
+  handoff start "Port module" --lead gemini --lead-model gemini-2.5-pro --follower gemini --gemini-project my-proj --gemini-location us-central1
 
 Before planning, Antigravity is checked for required streaming and structured-output
-options. The adapter is verified with agy 1.2.15.
+options. The adapter is verified with agy 1.2.15. Gemini is checked for its headless
+options (gemini 0.71) and, with Vertex AI auth, for a project and location.
 Install dependencies and generate required clients in isolated worktrees before
 testing; --verify-cmd selects checks and does not prepare dependencies.
 If every worker fails, the run ends as failed and skips verification and lead review.
@@ -1317,6 +1346,23 @@ Use handoff status <run-id> to inspect errors; failed worktrees are kept.""",
     start_parser.add_argument("--agy-settings", type=Path, default=None, metavar="FILE",
                               help="settings JSON passed to agy --settings, e.g. permission rules "
                                    "for --agy-safe")
+    start_parser.add_argument("--gemini-safe", action="store_true",
+                              help="Gemini workers use --approval-mode auto_edit instead of yolo: "
+                                   "file edits are approved, shell commands are denied unless "
+                                   "--gemini-policy allows them")
+    start_parser.add_argument("--gemini-policy", type=Path, default=None, metavar="FILE",
+                              help="policy TOML passed to every gemini call via --policy, e.g. "
+                                   "rules that allow the shell commands a --gemini-safe worker "
+                                   "needs")
+    start_parser.add_argument("--safe-agent-mode", action="store_true",
+                              help="both --agy-safe and --gemini-safe")
+    start_parser.add_argument("--gemini-sandbox", action="store_true",
+                              help="add gemini --sandbox (macOS: sandbox-exec). gemini then moves "
+                                   "the prompt from stdin into the sandboxed process's argv")
+    start_parser.add_argument("--gemini-project", metavar="ID",
+                              help="Vertex AI project, set as GOOGLE_CLOUD_PROJECT for gemini only")
+    start_parser.add_argument("--gemini-location", metavar="REGION",
+                              help="Vertex AI location, set as GOOGLE_CLOUD_LOCATION for gemini only")
     start_parser.add_argument("--repair-rounds", type=int, default=0, choices=range(0, 4),
                               help="bounded repair loop (0-3, default 0): a worker whose checks "
                                    "fail fixes its own worktree, and a failed integration check "
@@ -1480,11 +1526,12 @@ Completion does not certify that the task succeeded; inspect the results and dif
         help="list models exposed by an installed agent CLI",
         epilog="""examples:
   handoff models codex                  List cached models for Codex CLI
-  handoff models agy --refresh          Rediscover and list models for Antigravity CLI""",
+  handoff models agy --refresh          Rediscover and list models for Antigravity CLI
+  handoff models gemini                 List models from `gemini models -o json`""",
         formatter_class=argparse.RawDescriptionHelpFormatter
     )
     models_parser.add_argument("agent", choices=agent_cli.AGENTS,
-                               help="agent CLI to inspect (codex, agy, claude)")
+                               help="agent CLI to inspect (codex, agy, claude, gemini)")
     models_parser.add_argument("--refresh", action="store_true",
                                help="rediscover models and replace the cached list")
 
@@ -1541,7 +1588,7 @@ Completion does not certify that the task succeeded; inspect the results and dif
             args.follower = agent_cli.choose("Follower", [(a, a) for a in agent_cli.AGENTS],
                                              args.follower or DEFAULTS["follower"])
             if args.leader not in agent_cli.AGENTS or args.follower not in agent_cli.AGENTS:
-                parser.error("leader and follower must be codex, agy, or claude")
+                parser.error("leader and follower must be one of " + ", ".join(agent_cli.AGENTS))
             for role in ("leader", "follower"):
                 agent = getattr(args, role)
                 try:
@@ -1570,8 +1617,12 @@ Completion does not certify that the task succeeded; inspect the results and dif
                   reviewer_effort=args.reviewer_effort,
                   independent_review=args.independent_review, repair_rounds=args.repair_rounds,
                   allow_paths=args.allow_path, deny_paths=args.deny_path,
-                  max_changed_files=args.max_changed_files, agy_safe=args.agy_safe,
-                  agy_settings=args.agy_settings)
+                  max_changed_files=args.max_changed_files,
+                  agy_safe=args.agy_safe or args.safe_agent_mode,
+                  agy_settings=args.agy_settings,
+                  gemini_safe=args.gemini_safe or args.safe_agent_mode,
+                  gemini_policy=args.gemini_policy, gemini_project=args.gemini_project,
+                  gemini_location=args.gemini_location, gemini_sandbox=args.gemini_sandbox)
         except ValueError as exc:
             parser.error(str(exc))
         except (KeyboardInterrupt, process_runner.CancelledError):

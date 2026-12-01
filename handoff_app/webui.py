@@ -266,7 +266,9 @@ def tokens_from_file(path):
                 elif event.get("type") == "result" or event.get("event") == "result":
                     raw = event.get("result")
                     usage = raw.get("usage") if isinstance(raw, dict) else None
-                    count = token_count(usage if usage is not None else event.get("usage"))
+                    if usage is None:  # Gemini reports totals in result.stats
+                        usage = event.get("usage") if event.get("usage") is not None else event.get("stats")
+                    count = token_count(usage)
                     if count is not None:
                         result = count
                 elif event.get("stage") == "plan" and "Planning skipped" in str((event.get("item") or {}).get("text", "")):
@@ -408,7 +410,7 @@ def gate_arguments(body):
     if limit is not None:
         args += ["--max-changed-files", str(limit)]
     for key, flag in (("independent_review", "--independent-review"), ("agy_safe", "--agy-safe"),
-                      ("notify", "--notify")):
+                      ("gemini_safe", "--gemini-safe"), ("notify", "--notify")):
         value = body.get(key, False)
         if type(value) is not bool:
             raise ValueError(f"{key} must be a boolean")
@@ -457,7 +459,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         assets = {"/assets/agent-codex.svg": "image/svg+xml",
                   "/assets/agent-claude.svg": "image/svg+xml",
-                  "/assets/agent-antigravity.svg": "image/svg+xml"}
+                  "/assets/agent-antigravity.svg": "image/svg+xml",
+                  "/assets/agent-gemini.svg": "image/svg+xml"}
         if path in assets:
             body = (ROOT / "web" / path.lstrip("/")).read_bytes()
             self.send_response(200)

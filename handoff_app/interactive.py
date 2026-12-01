@@ -7,7 +7,7 @@ import subprocess
 from . import agent_cli
 
 
-NAMES = {"codex": "Codex", "agy": "Antigravity", "claude": "Claude Code"}
+NAMES = {"codex": "Codex", "agy": "Antigravity", "claude": "Claude Code", "gemini": "Gemini CLI"}
 
 
 class Cancelled(Exception):
@@ -118,7 +118,7 @@ def setup(workspace=None):
         if executable:
             installed.append(agent)
     if not installed:
-        raise ValueError("Install at least one of codex, agy, or claude to start a handoff")
+        raise ValueError("Install at least one of codex, agy, claude, or gemini to start a handoff")
 
     lead_default = "codex" if "codex" in installed else None
     worker_default = "agy" if "agy" in installed else None
