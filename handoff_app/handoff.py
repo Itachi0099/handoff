@@ -77,6 +77,8 @@ def save(path, data, allow_terminal_update=False):
                     return
             run_control._save_unlocked(path, data)
             completion.record(path.parent, data)
+        if data.get("notify") and data.get("status") in TERMINAL_STATUSES:
+            completion.notify_desktop_once(path.parent, data)  # outside the lock: may take 5 s
         return
     temporary = path.with_suffix(path.suffix + ".tmp")
     temporary.write_text(json.dumps(data, indent=2) + "\n")
@@ -145,7 +147,8 @@ def fail_launch(workspace, run_id, exc):
 
 def start(task, count, workspace=None, leader=None, follower=None,
           leader_model=None, follower_model=None, leader_effort=None, follower_effort=None,
-          run_id=None, in_place=False, verify_cmd=None, plan_file=None, on_complete=None):
+          run_id=None, in_place=False, verify_cmd=None, plan_file=None, on_complete=None,
+          notify=None):
     workspace = Path(workspace or Path.cwd()).expanduser().resolve()
     if on_complete is not None:
         on_complete = completion.callback_argv(json.dumps(on_complete))
@@ -192,7 +195,8 @@ def start(task, count, workspace=None, leader=None, follower=None,
              "worker_model": worker_model,
              "worker_count": count, "started_at": time.time(),
              "isolation_mode": "in-place" if in_place else "worktree",
-             "verify_cmd": verify_cmd}
+             "verify_cmd": verify_cmd,
+             "notify": completion.notify_enabled(notify)}
     save(state_path, state)
     REGISTRY.parent.mkdir(parents=True, exist_ok=True)
     with REGISTRY.open("a") as registry:
@@ -409,6 +413,10 @@ def run_worker(run, assignment, worker_id, agent, model, effort, workspace, base
             record["error"] = "; ".join(filter(None, [record.get("error"),
                                                       f"could not capture changes: {exc}"]))
     save(directory / "result.json", record)
+    try:
+        completion.worker_event(run, record)
+    except Exception as exc:  # a progress notice must never fail the worker
+        print(f"worker {worker_id} progress event not recorded: {exc}", file=sys.stderr)
     if record["status"] == "completed":
         journal.record_step(run, "WORKER_EXEC", "COMPLETED", worker_id=worker_id)
     else:
@@ -743,7 +751,11 @@ def show_diff(run, worker=None, stat=False):
 
 def cancel_run(run, force=False):
     with run_control._owner_lock(run / "state.json"):
-        return _cancel_run(run, force)
+        result = _cancel_run(run, force)
+    state = json.loads((run / "state.json").read_text())
+    if state.get("notify"):
+        completion.notify_desktop_once(run, state)
+    return result
 
 
 def _cancel_run(run, force=False):
@@ -915,6 +927,8 @@ def main():
   handoff status --list                 List recent runs in current workspace
   handoff status <run-id>               Show status for a specific run ID or prefix
   handoff wait <run-id>                 Wait in Python and print one completion event
+  handoff wait <run-id> --format text   Same, as a compact text summary for a leader to read
+  handoff summary [run-id]              Compact checkpoint: workers, verify, review, patch, next
   handoff diff                          Show combined diff for the latest run
   handoff diff --stat                   Show diffstat summary for the latest run
   handoff apply <run-id> --dry-run      Test applying a finished run's patch
@@ -985,6 +999,10 @@ Use handoff status <run-id> to inspect errors; failed worktrees are kept.""",
     start_parser.add_argument("--on-complete", type=completion.callback_argv,
                               help="JSON argv array for a detached completion notifier; "
                                    "receives completion JSON on stdin, executed without a shell")
+    start_parser.add_argument("--notify", action="store_true", default=None,
+                              help="desktop notification per worker and at run completion "
+                                   "(osascript, terminal-notifier or notify-send if present); "
+                                   "HANDOFF_NOTIFY=1 makes this the default")
 
     wait_parser = commands.add_parser(
         "wait", help="wait in Python until a run finishes, then emit one completion event",
@@ -996,6 +1014,20 @@ Use handoff status <run-id> to inspect errors; failed worktrees are kept.""",
                              help="maximum wait in seconds (default: 86400)")
     wait_parser.add_argument("--on-complete", type=completion.callback_argv,
                              help="JSON argv array; receives completion JSON on stdin")
+    wait_parser.add_argument("--format", choices=("json", "text"), default="json",
+                             help="json (default): one completion event; text: the compact "
+                                  "summary, or one line per event with --events")
+    wait_parser.add_argument("--events", action="store_true",
+                             help="also print one line per worker completion as it happens, "
+                                  "then the final event (suits a line-by-line monitor)")
+
+    summary_parser = commands.add_parser(
+        "summary", help="print a compact checkpoint of a run for a leader to resume from",
+        description="Status, per-worker result, diffstat, verification, review verdict, "
+                    "patch path and next commands. Read this instead of logs.")
+    summary_parser.add_argument("run", nargs="?", help="run ID or path (default: latest)")
+    summary_parser.add_argument("--workspace", type=Path, default=None)
+    summary_parser.add_argument("--json", action="store_true", help="print JSON instead of text")
 
     retry_parser = commands.add_parser(
         "retry",
@@ -1204,7 +1236,7 @@ Completion does not certify that the task succeeded; inspect the results and dif
                   args.leader_model, args.follower_model, args.leader_effort,
                   args.follower_effort, getattr(args, "run_id", None), args.in_place,
                   verify_cmd=args.verify_cmd, plan_file=getattr(args, "plan_file", None),
-                  on_complete=args.on_complete)
+                  on_complete=args.on_complete, notify=args.notify)
         except ValueError as exc:
             parser.error(str(exc))
         except (KeyboardInterrupt, process_runner.CancelledError):
@@ -1270,8 +1302,22 @@ Completion does not certify that the task succeeded; inspect the results and dif
     elif args.command == "wait":
         try:
             run = resolve_run(args.run, workspace=args.workspace)
-            event = completion.wait(run, timeout=args.timeout)
-            print(json.dumps(event), flush=True)
+            text = args.format == "text"
+
+            def progress(item):
+                print(completion.worker_event_line(item) if text else json.dumps(item), flush=True)
+
+            event = completion.wait(run, timeout=args.timeout,
+                                    on_progress=progress if args.events else None)
+            if not text:
+                print(json.dumps(event), flush=True)
+            elif args.events:
+                print(completion.summary_line(event.get("summary") or {"run_id": run.name,
+                                                                       "status": event["status"]}),
+                      flush=True)
+            else:
+                print(completion.render_text(event.get("summary") or {"error": event.get("error")}),
+                      flush=True)
             if args.on_complete:
                 completion.notify(run, event, args.on_complete)
         except KeyboardInterrupt:
@@ -1281,6 +1327,13 @@ Completion does not certify that the task succeeded; inspect the results and dif
             sys.exit(2)
         if event["status"] != "completed":
             sys.exit(1)
+    elif args.command == "summary":
+        try:
+            run = resolve_run(args.run, workspace=args.workspace)
+        except ValueError as exc:
+            parser.error(str(exc))
+        data = completion.summary(run)
+        print(json.dumps(data, indent=2) if args.json else completion.render_text(data))
     elif args.command == "status":
         if args.list:
             list_runs(args.workspace)

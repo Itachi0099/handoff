@@ -69,7 +69,17 @@ Scripts and sequential stages can wait once in Python:
 handoff wait RUN_ID
 ```
 
-This command emits one JSON completion event, with exit code 0 for `completed`, 1 for terminal errors/cancellation, or 2 for waiter/callback errors. `--timeout SECONDS` defaults to 86400; timing out stops only the waiter. The run also stores `completion.json` when state becomes terminal. A retry clears that marker while active.
+For a Claude Code host, run it as a background command with text output. The session gets one notice when it exits, and the output is a compact summary:
+
+```sh
+handoff wait RUN_ID --format text            # status, workers, diffstat, verify, review, patch, next steps
+handoff wait RUN_ID --events --format text   # one line per worker as each finishes, then one final line
+handoff summary RUN_ID                       # the same summary on demand; add --json for JSON
+```
+
+The leader should resume from `handoff summary` rather than worker logs. Per-worker completion events are appended to `progress.jsonl` in the run directory, including for retried workers. `handoff start --notify` (or `HANDOFF_NOTIFY=1`) also sends a desktop notification per worker and at the end, through `terminal-notifier`, `osascript` on macOS or `notify-send` when present; the message holds the run ID and statuses only.
+
+This command emits one JSON completion event, with exit code 0 for `completed`, 1 for terminal errors/cancellation, or 2 for waiter/callback errors. `--timeout SECONDS` defaults to 86400; timing out stops only the waiter. The run also stores `completion.json`, which includes the `summary` object, when state becomes terminal. A retry clears that marker while active.
 
 To notify a host after completion, supply a JSON argv array:
 
@@ -137,9 +147,11 @@ The supervisor writes:
     01/events.stderr.txt
     02/...
   aggregate.json
+  progress.jsonl      one line per finished worker
   resume.jsonl
   final.patch
   final.txt
+  completion.json     terminal event with the compact summary
 ```
 
 Workers receive `worker.schema.json` through their structured output option and emit JSON events. The supervisor records events as they arrive and reads the final structured result. Failed workers remain in the aggregate with an error. The final review is a new read-only lead invocation in the integration worktree, with a local copy of the plan and aggregate for inspection. The event file retains the name `resume.jsonl` for compatibility. A small run index is stored at `~/.local/state/codex-antigravity/runs.jsonl` so the dashboard can find runs from different projects.

@@ -59,6 +59,14 @@ handoff start "Task" --on-complete '["/path/to/notifier"]'
 
 The callback receives completion JSON on stdin and is executed without a shell. It does not automatically resume an AI conversation unless the configured host command provides that integration. Without a callback, return control after recording the run and inspect it on the next user request. Explicit user status requests and manual dashboard monitoring are allowed; repeated model-driven `status`, log, size, or sleep/check loops are not the workflow.
 
+In Claude Code, the host can notify the model itself. Run the wait as a background Bash command; the session gets one notice when it exits, with the compact summary as its output:
+
+```sh
+handoff wait RUN_ID --format text      # Bash tool with run_in_background: true
+```
+
+For one notice per worker, start a Monitor on `handoff wait RUN_ID --events --format text`; it prints one line per worker completion and one final line, then exits. After the notice, read `handoff summary RUN_ID` and `handoff diff RUN_ID --stat`, dry-run the apply, and apply. Do not open worker logs unless the summary names a failure you need to explain.
+
 For sequential runs, have a script call start and wait for each stage, launching the next only after exit 0. The invoking model does not monitor each stage.
 
 ### Step 4: Inspect the Changes

@@ -16,6 +16,7 @@ from urllib.parse import parse_qs, urlparse
 import uuid
 
 from . import agent_cli
+from . import completion
 from . import handoff
 
 
@@ -205,17 +206,7 @@ def events_from_file(stage, path, limit=100):
     return events[-limit:]
 
 
-def token_count(usage):
-    if not isinstance(usage, dict):
-        return None
-    total = usage.get("total_tokens")
-    if isinstance(total, (int, float)) and not isinstance(total, bool) and total >= 0:
-        return total
-    fields = ("input_tokens", "output_tokens", "cache_creation_input_tokens",
-              "cache_read_input_tokens")
-    values = [usage[key] for key in fields if isinstance(usage.get(key), (int, float))
-              and not isinstance(usage[key], bool) and usage[key] >= 0]
-    return sum(values) if values else None
+token_count = completion.token_count
 
 
 def tokens_from_file(path):

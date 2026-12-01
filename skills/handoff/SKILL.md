@@ -57,6 +57,8 @@ handoff start "Refactor database migrations and repository layer" \
 
 # 4. Check status of latest run or a specific run ID
 handoff status
+handoff summary <run-id>           # compact checkpoint for a leader to resume from
+handoff wait <run-id> --format text  # block once in Python; prints the summary at the end
 handoff status --list
 handoff status <run-id>
 
@@ -102,6 +104,8 @@ When the user explicitly asks to run a task using the `handoff` CLI tool:
 3. Run `handoff workflow` and update the project's applicable agent file (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, or equivalent) with its printed workflow block before launch. Replace only an existing `handoff:workflow` block, or append it once; preserve unrelated instructions. The invoking agent owns this update, not the read-only planner or isolated workers. If a run is already active, follow the workflow now and defer the file edit until completion to avoid workspace drift.
 4. Run `handoff start "<task>" -w <count>` from the command line.
 5. Record the run ID and let Python own waiting. Do not repeatedly run `handoff status`, read worker events, check download sizes, or use sleep/check loops. For scripts and sequential stages, call `handoff wait <run-id>` once. If a tool yields, prefer a completion event or its longest practical wait rather than short repeated checks.
+   - **Claude Code host:** run `handoff wait <run-id> --format text` once with the Bash tool's `run_in_background: true`. You get one notification when it exits, and its output is the compact summary (status, each worker's result, diffstat, verify exit codes, review verdict, `final.patch` path, next commands). For a notice per worker, use the Monitor tool on `handoff wait <run-id> --events --format text` (one line per worker, one final line). Add `--notify` at start for desktop notifications too.
+   - After the notice, resume from `handoff summary <run-id>`. It is the checkpoint; do not replay worker logs or the full review unless the summary names a failure you must explain.
 6. If the host has a supported notification/resume command, pass `--on-complete '["/path/to/notifier"]'` at launch. The detached waiter delivers completion JSON on stdin. Without a callback, record the run and return control for the next user request; do not promise an automatic chat follow-up. Explicit user status requests remain allowed.
 7. Once complete, inspect the final review, `handoff diff --stat`, and `handoff apply <run-id> --dry-run`.
 8. Apply according to the user's existing authorization; ask only if authorization is missing.

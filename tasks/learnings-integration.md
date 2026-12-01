@@ -88,17 +88,17 @@ written under an owner lock by `handoff.save`.
 
 ### 1. Notify the orchestrator instead of having it watch (priority 1)
 
-- [ ] `completion.summary(run)`: status, per-worker result, diffstat, verify, review verdict, scope,
+- [x] `completion.summary(run)`: status, per-worker result, diffstat, verify, review verdict, scope,
       repair rounds, patch path, next commands. Small enough to read in one go.
-- [ ] `completion.json` carries the summary; `handoff wait` prints it.
-- [ ] `handoff summary [RUN] [--json]`: the compact checkpoint a leader resumes from.
-- [ ] `handoff wait --format text` for a host that reads command output.
-- [ ] Per-worker completion events in `progress.jsonl`, written for first runs and retries.
-- [ ] `handoff wait --events`: one line per worker completion, then the final event.
-- [ ] Built-in desktop notifier (`--notify`, or `HANDOFF_NOTIFY=1`): osascript, terminal-notifier
+- [x] `completion.json` carries the summary; `handoff wait` prints it.
+- [x] `handoff summary [RUN] [--json]`: the compact checkpoint a leader resumes from.
+- [x] `handoff wait --format text` for a host that reads command output.
+- [x] Per-worker completion events in `progress.jsonl`, written for first runs and retries.
+- [x] `handoff wait --events`: one line per worker completion, then the final event.
+- [x] Built-in desktop notifier (`--notify`, or `HANDOFF_NOTIFY=1`): osascript, terminal-notifier
       or notify-send if present, best effort, no new dependency, once per completion.
-- [ ] Claude Code host pattern documented in `skills/handoff/SKILL.md` and `README.md`.
-- [ ] Tests added and passing.
+- [x] Claude Code host pattern documented in `skills/handoff/SKILL.md` and `README.md`.
+- [x] Tests added and passing.
 
 ### 2. Web UI revamp (priority 2)
 
@@ -145,3 +145,5 @@ written under an owner lock by `handoff.save`.
 | Baseline, before any change | `python3 tests/test_run_control.py` | 18.4 s | 5 FAIL, all `agy models` or a planning interrupt |
 | After test fix | `python3 tests/test_run_control.py` | 3.8 s | all ok |
 | After test fix | `python3 tests/test_supervisor_e2e.py` | 1.2 s | exit 0, workers 01-03 completed, 04 crashes by design |
+| Feature 1 (completion) | `python3 -m unittest discover -s tests` | 29.5 s | 186 run, OK, 1 skipped |
+| Feature 1 | 5 standalone scripts | 0.1 + 4.8 + 2.9 + 4.1 + 1.2 s | all exit 0 |

@@ -6,7 +6,7 @@ from handoff_app import handoff, agent_cli, isolation  # noqa: E402
 
 tmp = Path(tempfile.mkdtemp()).resolve(); isolation.STATE_ROOT = tmp / "state"
 handoff.REGISTRY = tmp / "state/runs.jsonl"; handoff.ensure_dashboard = lambda: None
-agent_cli.preflight = lambda agent: None
+real_preflight = agent_cli.preflight; agent_cli.preflight = lambda agent: None
 ws = tmp / "proj"; ws.mkdir()
 sh = lambda *c: subprocess.run(c, cwd=ws, check=True, capture_output=True, text=True).stdout
 sh("git", "init", "-q"); sh("git", "config", "user.email", "t@t"); sh("git", "config", "user.name", "t")
@@ -55,6 +55,12 @@ try:
     print("workers:", [(w["id"], w["status"]) for w in state["workers"]])
     print("review cwd is integration:", calls[-1]["cwd"] != str(ws), "fresh session:", not calls[-1]["resume"])
     assert (ws / "a.txt").read_text() == "a1\na2\na3\n" and not (ws / "b.txt").exists()
+    from handoff_app import completion  # noqa: E402
+    progress, _ = completion.read_progress(run)
+    assert sorted(e["worker"] for e in progress) == ["01", "02", "03", "04"], progress
+    summary = json.loads((run / "completion.json").read_text())["summary"]
+    assert summary["workers_ok"] == 3 and summary["changes"]["conflicts"] == ["w02"], summary
+    print("summary line:", completion.summary_line(summary))
     assert not (Path(calls[-1]["cwd"]) / ".handoff-review").exists()
     print("git status before apply:", sh("git", "status", "--porcelain").split())
     handoff.apply_run(run, dry_run=True)
@@ -64,4 +70,5 @@ try:
     print("wip preserved:", (ws / "wip.txt").read_text().strip())
 finally:
     handoff.agent_cli.run = real_agent_cli_run
+    agent_cli.preflight = real_preflight
     handoff.subprocess.Popen = real_popen

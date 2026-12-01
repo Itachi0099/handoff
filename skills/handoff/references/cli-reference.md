@@ -42,6 +42,7 @@ handoff start "<task>" [options]
 | `--in-place` | | Run workers directly in workspace instead of Git worktrees. | `false` (isolated worktrees) |
 | `--run-id <uuid>` | | Explicit UUID for the run (must be unique). | Auto-generated UUID |
 | `--on-complete <JSON argv>` | | Launch a detached Python waiter which invokes this notifier with completion JSON on stdin, without a shell. | Disabled |
+| `--notify` | | Desktop notification when each worker finishes and when the run finishes. Uses `terminal-notifier`, `osascript` (macOS) or `notify-send` if present. Messages carry the run ID and statuses only. `HANDOFF_NOTIFY=1` turns it on by default. | Off |
 
 ---
 
@@ -52,9 +53,17 @@ Wait in Python for one terminal state, without progress output or model-driven p
 handoff wait RUN_ID
 handoff wait RUN_ID --timeout 3600
 handoff wait RUN_ID --on-complete '["/path/to/notifier"]'
+handoff wait RUN_ID --format text            # compact text summary instead of JSON
+handoff wait RUN_ID --events --format text   # one line per worker, then one final line
 ```
 
 `RUN_ID` accepts the same IDs, prefixes and paths as status; omission selects the latest run. `--workspace` selects a project. Timeout defaults to 86400 seconds and does not cancel the run. Exit codes: 0 for `completed`, 1 for other terminal statuses, 2 for wait/callback errors, 130 for an interrupted wait. Emits one completion JSON object. The optional command receives that object on stdin with the run directory as cwd and a 60-second deadline. Delivery is claimed once per completion before invocation; failed delivery is recorded and not retried automatically. `notification.json` records delivery; callbacks configured at start also have private stdout/stderr logs.
+
+The completion JSON has a `summary` object: status, task (clipped), per-worker status, files changed, diffstat, verification commands with exit codes, review verdict, repair rounds, scope exclusions, `final.patch` path and the next commands to run. Every text field is clipped, so the whole event stays a few KB. `--format text` prints that summary as plain lines. `--events` also prints each per-worker completion event as it is written to `progress.jsonl`, including events written before the wait began; with `--format text` each event is one line and the final event is one line, which suits a monitor that turns each output line into one notification.
+
+### `handoff summary`
+
+Prints the same summary for any run, finished or not: `handoff summary [RUN_ID] [--json]`. A leader resumes from this checkpoint instead of reading worker logs or the full review.
 
 At `start`, the CLI instructs the invoking AI on stderr to update its project's applicable agent file with the printed `handoff:workflow` block. The CLI does not edit that file. The AI must preserve unrelated instructions and append or replace only that block. Launch once, record the run, and return control while Python waits. A host notifier resumes the conversation only if it explicitly implements that integration. Without one, resume on the next user request; never promise an automatic follow-up.
 

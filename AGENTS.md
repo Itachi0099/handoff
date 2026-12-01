@@ -24,6 +24,10 @@
 - For scripts and sequential stages, call `handoff wait RUN_ID` once. Waiting and
   state checks belong in Python, not in repeated model turns. If a tool yields,
   use completion events or its longest practical wait; do not add a status loop.
+- In Claude Code, run `handoff wait RUN_ID --format text` once as a background
+  command. Its one completion notice carries the compact summary. For one notice
+  per worker, monitor `handoff wait RUN_ID --events --format text` instead.
+- After completion, resume from `handoff summary RUN_ID`, not from worker logs.
 - Without a host callback, record the run and return control; inspect it on the
   next user request. Do not promise an automatic follow-up.
 - Workers wait for their own commands to finish before validation and returning
