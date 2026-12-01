@@ -39,7 +39,7 @@ def fake_run(agent, model, effort, workspace, prompt, schema, log, session_id=No
     assert (Path(workspace) / ".handoff-review" / "plan.json").is_file()
     assert (Path(workspace) / ".handoff-review" / "aggregate.json").is_file()
     assert "git diff " in prompt
-    return None, "final review"
+    return None, {"verdict": "approve", "summary": "final review", "findings": [], "required_changes": [], "changed_files": []}
 
 real_agent_cli_run = handoff.agent_cli.run
 handoff.agent_cli.run = fake_run

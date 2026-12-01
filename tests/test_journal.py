@@ -506,7 +506,7 @@ class TestLifecycleHooks(unittest.TestCase):
         ]
         mock_integrate.return_value = {"cwd": str(self.workspace), "head": "h1", "merged": ["w01", "w02"], "conflicts": []}
         mock_verifier.return_value = MagicMock(passed=True, command="test", exit_code=0, to_dict=lambda: {"passed": True})
-        mock_cli_run.return_value = (None, "Summary review")
+        mock_cli_run.return_value = (None, {"verdict": "approve", "summary": "Summary review", "findings": [], "required_changes": [], "changed_files": []})
 
         plan = {"workers": [
             {"id": "01", "title": "t1", "worker_prompt": "p1", "success_criterion": "c1"},

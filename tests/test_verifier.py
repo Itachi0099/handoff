@@ -289,7 +289,7 @@ class TestHandoffVerificationLifecycle(unittest.TestCase):
         review_prompt_seen = []
         def fake_lead_review(agent, model, effort, workspace, prompt, schema, log, **kwargs):
             review_prompt_seen.append(prompt)
-            return None, "Review done"
+            return None, {"verdict": "approve", "summary": "Review done", "findings": [], "required_changes": [], "changed_files": []}
 
         with mock.patch.object(handoff, "run_worker", return_value={
             "id": "01", "title": "w1", "status": "completed", "commit": None
