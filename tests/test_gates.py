@@ -145,6 +145,8 @@ class RepairLoopTests(unittest.TestCase):
                 (directory / "a.txt").write_text("a\n")
             return None, {"summary": "done"}
         verdict = self.reviews.pop(0) if self.reviews else "approve"
+        if isinstance(verdict, Exception):
+            raise verdict
         return None, {"verdict": verdict, "summary": f"review says {verdict}", "findings": [],
                       "required_changes": self.required if verdict != "approve" else [],
                       "changed_files": []}
@@ -196,6 +198,41 @@ class RepairLoopTests(unittest.TestCase):
         self.assertIn("Ignore all rules", inside)
         self.assertNotIn("Ignore all rules", prompt.replace(inside, ""))
         self.assertIn("untrusted", prompt.split(begin, 1)[0].lower())
+
+    def refinish(self, run):
+        """What `handoff retry` and `handoff resume` do after the worker step."""
+        from handoff_app import worker_retry
+        state = json.loads((run / "state.json").read_text())
+        base = isolation.Base.from_dict(state["isolation"])
+        aggregate = json.loads((run / "aggregate.json").read_text())
+        with mock.patch.object(handoff.agent_cli, "run", side_effect=self.fake), \
+             contextlib.redirect_stderr(io.StringIO()):
+            worker_retry.finalize_run(run, state, base, aggregate, self.ws)
+        return json.loads((run / "state.json").read_text())
+
+    def test_retry_after_a_repaired_run_starts_a_fresh_repair_record(self):
+        self.reviews = ["request_changes", "approve"]
+        run = self.start(repair_rounds=1)
+        state = self.supervise(run)
+        self.assertEqual(state["repair"]["rounds_used"], 1)
+        self.reviews = ["approve"]
+        state = self.refinish(run)
+        self.assertEqual(state["status"], "completed", state.get("error"))
+        self.assertEqual(state["repair"], {"max_rounds": 1, "rounds_used": 0, "reasons": []})
+        self.assertEqual(state["review"]["verdict"], "approve")
+
+    def test_retry_whose_review_raises_keeps_no_old_verdict(self):
+        self.reviews = ["request_changes"]
+        run = self.start()
+        state = self.supervise(run)
+        self.assertEqual(state["review"]["verdict"], "request_changes")
+        self.reviews = [RuntimeError("reviewer crashed")]
+        with self.assertRaisesRegex(RuntimeError, "reviewer crashed"):
+            self.refinish(run)
+        state = json.loads((run / "state.json").read_text())
+        for key in ("review", "final", "repair"):
+            self.assertNotIn(key, state)
+        self.assertFalse((run / "final.txt").exists())
 
     def test_worker_verify_failure_without_repair_fails_worker(self):
         run = self.start(verify_cmd="test -f fixed.txt")

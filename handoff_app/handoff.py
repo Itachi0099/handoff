@@ -980,6 +980,14 @@ def finish_run(run, state, base, integration, aggregate, workspace, allow_termin
     Verification failure repairs before spending a review; a request_changes verdict
     repairs and is reviewed again. Both loops share one bound."""
     state_path = run / "state.json"
+    # A retry or resume finishes the run again on state reloaded from disk. Each finish owns
+    # its repair record and review outcome, so drop the previous ones before starting; if this
+    # review then raises, no earlier verdict is left looking current.
+    for key in ("repair", "review", "final", "completed_at"):
+        state.pop(key, None)
+    state["error"] = None
+    (run / "final.txt").unlink(missing_ok=True)
+    save(state_path, state, allow_terminal_update=allow_terminal_update)
     review_workspace = Path(integration["cwd"]) if integration else workspace
     max_rounds = max(0, min(MAX_REPAIR_ROUNDS, int(state.get("repair_rounds") or 0)))
     rounds = 0
