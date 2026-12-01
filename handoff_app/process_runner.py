@@ -1,5 +1,7 @@
 """Run a CLI in its own process group while streaming bounded logs."""
 
+from __future__ import annotations
+
 import json
 import os
 from pathlib import Path
@@ -55,8 +57,31 @@ def _stop_group(proc):
             proc.wait()
 
 
+
+def _private_binary(path):
+    """Open for writing with owner-only permissions from creation: agent output can contain
+    credentials until agent_cli redacts it after the run."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.fchmod(fd, 0o600)  # O_CREAT does not change the mode of an existing file
+    return os.fdopen(fd, "wb")
+
+
+def get_process_start_time(pid: int) -> str | None:
+    """Portable process start time lookup using ps -o lstart= -p <pid>."""
+    try:
+        res = subprocess.run(
+            ["ps", "-o", "lstart=", "-p", str(pid)],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return res.stdout.strip() or None
+    except (subprocess.SubprocessError, OSError):
+        return None
+
+
 def run(args, cwd, stdin_text, stdout_path, stderr_path, on_line, timeout,
-        cancel_path=None):
+        cancel_path=None, env=None):
     """Return the exit code. The callback receives complete stdout lines as text."""
     stdout_path = Path(stdout_path)
     stderr_path = Path(stderr_path)
@@ -64,8 +89,12 @@ def run(args, cwd, stdin_text, stdout_path, stderr_path, on_line, timeout,
     started = time.time()
     monotonic_started = time.monotonic()
     proc = subprocess.Popen(args, cwd=cwd, stdin=subprocess.PIPE if stdin_text else subprocess.DEVNULL,
-                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
-    process_path.write_text(json.dumps({"pid": proc.pid, "pgid": proc.pid, "started_at": started,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True,
+                            env=env)
+    pid_start_time = get_process_start_time(proc.pid)
+    process_path.write_text(json.dumps({"pid": proc.pid, "pgid": proc.pid,
+                                        "pid_start_time": pid_start_time,
+                                        "started_at": started,
                                         "timeout_seconds": timeout, "status": "running"}) + "\n")
     selector = selectors.DefaultSelector()
     selector.register(proc.stdout, selectors.EVENT_READ, "stdout")
@@ -76,12 +105,13 @@ def run(args, cwd, stdin_text, stdout_path, stderr_path, on_line, timeout,
     stopped_for = None
     exited_at = None
     try:
-        if stdin_text:
-            proc.stdin.write(stdin_text.encode())
-            proc.stdin.close()
-        with stdout_path.open("wb") as stdout, stderr_path.open("wb") as stderr:
+        pending_input = memoryview(stdin_text.encode()) if stdin_text else None
+        if pending_input is not None:
+            os.set_blocking(proc.stdin.fileno(), False)
+            selector.register(proc.stdin, selectors.EVENT_WRITE, "stdin")
+        with _private_binary(stdout_path) as stdout, _private_binary(stderr_path) as stderr:
             streams = {"stdout": stdout, "stderr": stderr}
-            while selector.get_map():
+            while selector.get_map() or proc.poll() is None:
                 now = time.monotonic()
                 if exited_at is None and proc.poll() is not None:
                     exited_at = now
@@ -100,6 +130,18 @@ def run(args, cwd, stdin_text, stdout_path, stderr_path, on_line, timeout,
                     break
                 for key, _ in selector.select(timeout=0.2):
                     kind = key.data
+                    if kind == "stdin":
+                        try:
+                            written = os.write(key.fd, pending_input[:4096])
+                            pending_input = pending_input[written:]
+                        except BlockingIOError:
+                            continue
+                        except BrokenPipeError:
+                            pending_input = pending_input[:0]
+                        if not pending_input:
+                            selector.unregister(key.fileobj)
+                            proc.stdin.close()
+                        continue
                     chunk = os.read(key.fd, 65536)
                     if not chunk:
                         selector.unregister(key.fileobj)
@@ -134,9 +176,12 @@ def run(args, cwd, stdin_text, stdout_path, stderr_path, on_line, timeout,
         selector.close()
         if proc.poll() is None:
             _stop_group(proc)
-        for pipe in (proc.stdout, proc.stderr):
-            pipe.close()
-        process_path.write_text(json.dumps({"pid": proc.pid, "pgid": proc.pid, "started_at": started,
+        for pipe in (proc.stdin, proc.stdout, proc.stderr):
+            if pipe is not None:
+                pipe.close()
+        process_path.write_text(json.dumps({"pid": proc.pid, "pgid": proc.pid,
+                                            "pid_start_time": pid_start_time,
+                                            "started_at": started,
                                             "finished_at": time.time(),
                                             "timeout_seconds": timeout,
                                             "status": stopped_for or "exited",

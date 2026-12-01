@@ -6,15 +6,16 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import agent_cli  # noqa: E402
-import webui  # noqa: E402
+from handoff_app import agent_cli  # noqa: E402
+from handoff_app import webui  # noqa: E402
 
 
 with tempfile.TemporaryDirectory() as directory:
     log = Path(directory) / "plan.jsonl"
     original_run = agent_cli.process_runner.run
 
-    def fake_run(_args, _workspace, _input, stdout, _stderr, on_line, _timeout, _cancel):
+    def fake_run(_args, _workspace, _input, stdout, _stderr, on_line, _timeout, _cancel,
+                 env=None):
         events = [
             {"type": "thread.started", "thread_id": "session-1"},
             {"type": "item.completed", "item": {"type": "agent_message", "text": json.dumps({"research": [{"source": "README.md", "finding": "Project purpose"}], "workers": []})}},

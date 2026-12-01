@@ -22,7 +22,7 @@ import tempfile
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-import process_runner
+from . import process_runner
 
 STATE_ROOT = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "codex-antigravity"
 
@@ -248,15 +248,33 @@ def commit_worker(base: Base, name: str, message: str | None = None) -> dict:
             "files_changed": changed_files(base, head)}
 
 
-def integrate(base: Base, results: list[dict]) -> dict:
+def integrate(base: Base, results: list[dict], resolver_agent: str | None = None,
+              resolver_model: str | None = None, resolver_effort: str | None = None,
+              **kwargs) -> dict:
     """Merge worker commits in the given order into a fresh integration worktree.
-    A conflicting worker is skipped (merge aborted) and reported; later workers still merge."""
+    A conflicting worker is skipped (merge aborted) and reported, or resolved if a resolver
+    is configured; later workers still merge."""
+    if resolver_agent is None and "resolver" in kwargs:
+        res = kwargs["resolver"]
+        if isinstance(res, dict):
+            resolver_agent = res.get("agent")
+            resolver_model = resolver_model or res.get("model")
+            resolver_effort = resolver_effort or res.get("effort")
+        elif isinstance(res, str):
+            resolver_agent = res
+    if resolver_agent is None and "agent" in kwargs:
+        resolver_agent = kwargs["agent"]
+    if resolver_model is None and "model" in kwargs:
+        resolver_model = kwargs["model"]
+    if resolver_effort is None and "effort" in kwargs:
+        resolver_effort = kwargs["effort"]
+
     name = "integration"
     remove_worktree(base, name)
     path = base.worktree(name)
     git(base.repo, "worktree", "add", "-q", "-B", base.branch(name), str(path), base.sha)
 
-    merged, empty, conflicts = [], [], {}
+    merged, merged_with_resolution, empty, conflicts = [], [], [], {}
     for r in results:
         if not r.get("files_changed"):
             empty.append(r["name"])
@@ -266,9 +284,31 @@ def integrate(base: Base, results: list[dict]) -> dict:
         if rc == 0:
             merged.append(r["name"])
             continue
+
         files = _nul_list(git(path, "diff", "--name-only", "--diff-filter=U", "-z"))
-        _run(path, "merge", "--abort")
-        conflicts[r["name"]] = {"files": files, "error": "" if files else (err or out)}
+        resolved = False
+        if files and resolver_agent:
+            from . import conflict_resolver
+            try:
+                conflict_resolver.resolve_merge_conflict(
+                    worktree=path,
+                    base=base,
+                    worker=r,
+                    conflicted_files=files,
+                    agent=resolver_agent,
+                    model=resolver_model,
+                    effort=resolver_effort,
+                    **kwargs,
+                )
+                merged_with_resolution.append(r["name"])
+                resolved = True
+            except Exception as exc:
+                _run(path, "merge", "--abort")
+                conflicts[r["name"]] = {"files": files, "error": str(exc)}
+
+        if not resolved and r["name"] not in conflicts:
+            _run(path, "merge", "--abort")
+            conflicts[r["name"]] = {"files": files, "error": "" if files else (err or out)}
 
     touched: dict[str, list[str]] = {}
     for r in results:
@@ -276,7 +316,8 @@ def integrate(base: Base, results: list[dict]) -> dict:
             touched.setdefault(f, []).append(r["name"])
     head = git(path, "rev-parse", "HEAD")
     return {"branch": base.branch(name), "path": str(path), "cwd": str(base.cwd(name)), "head": head,
-            "merged": merged, "empty": empty, "conflicts": conflicts,
+            "merged": merged, "merged_with_resolution": merged_with_resolution,
+            "empty": empty, "conflicts": conflicts,
             "overlaps": {f: n for f, n in touched.items() if len(n) > 1},
             "files_changed": changed_files(base, head)}
 

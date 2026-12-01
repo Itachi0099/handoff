@@ -1,0 +1,1979 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Handoff</title>
+  <script>
+    (function(){
+      try{
+        var pref=localStorage.getItem('handoff-theme');
+        var isDark=pref==='dark'||(pref!=='light'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.setAttribute('data-theme',isDark?'dark':'light');
+        document.documentElement.setAttribute('data-theme-pref',pref||'system');
+      }catch(e){}
+    })();
+  </script>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f2f0e9;
+      --side: #e7ebe4;
+      --paper: #fffdf8;
+      --ink: #182420;
+      --muted: #56675e;
+      --line: #cbd4ca;
+      --green: #126049;
+      --green-hover: #0c4f3b;
+      --blue: #28577c;
+      --red: #a53c32;
+      --amber: #916018;
+
+      --card-bg: #ffffff;
+      --card-border: transparent;
+      --card-lead: #eff4ed;
+      --card-worker: #fafbf8;
+      --card-hover: #f4f7f1;
+      --card-active: #d9e8da;
+
+      --border-field: #82998b;
+      --border-secondary: #849c8c;
+
+      --toggle-bg: #e2e8df;
+      --toggle-hover: #d5ddd2;
+      --toggle-color: #345844;
+
+      --dropdown-shadow: 0 12px 26px rgba(24, 36, 32, 0.15);
+      --option-border: #e6ebe4;
+      --option-hover: #e8f1e8;
+
+      --heading-color: #344a3d;
+      --eyebrow-color: #405b4b;
+
+      --pill-bg: #e2e8df;
+      --pill-color: #385143;
+      --pill-completed-bg: #dceee4;
+      --pill-completed-color: #0e6044;
+      --pill-failed-bg: #f5dfda;
+      --pill-failed-color: #94372f;
+      --pill-running-bg: #dfeaf1;
+      --pill-running-color: #1e5279;
+
+      --tree-line: #9cb5a4;
+      --tree-node-border: #6b9780;
+
+      --table-border: #e3e8e1;
+      --table-code-bg: #edf2eb;
+
+      --raw-bg: #edf0ea;
+      --entry-border: #e6eae3;
+      --entry-strong: #2b513d;
+      --readable-title: #213b2c;
+      --toggle-btn-selected-bg: #e5eee7;
+
+      --notice-border: #c98779;
+      --notice-color: #832f28;
+      --notice-bg: #fff0ec;
+      --notice-success-bg: #e8f5e9;
+      --notice-success-border: #81c784;
+      --notice-success-color: #1b5e20;
+      --notice-warning-bg: #fff8e1;
+      --notice-warning-border: #ffd54f;
+      --notice-warning-color: #f57f17;
+      --notice-error-bg: #fff0ec;
+      --notice-error-border: #c98779;
+      --notice-error-color: #832f28;
+
+      --diff-scope-active-bg: #d9e8da;
+      --diff-scope-active-color: #0c4f3b;
+      --diff-file-active-bg: #e2ede3;
+      --diff-file-header-bg: #eff3ed;
+      --diff-add-bg: #e9f6eb;
+      --diff-add-color: #126049;
+      --diff-del-bg: #faeae8;
+      --diff-del-color: #a53c32;
+      --diff-hunk-bg: #e8eff5;
+      --diff-hunk-color: #28577c;
+
+      --model-id-color: #384c42;
+      --live-dot: #14845a;
+      --live-dot-off: #8b9189;
+      --primary-ink: white;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --bg: #282a36;
+        --side: #21222c;
+        --paper: #2e303e;
+        --ink: #f8f8f2;
+        --muted: #a0a8cd;
+        --line: #44475a;
+        --green: #50fa7b;
+        --green-hover: #69ff94;
+        --blue: #8be9fd;
+        --red: #ff5555;
+        --amber: #f1fa8c;
+        --primary-ink: #21222c;
+
+        --card-bg: #282a36;
+        --card-border: #44475a;
+        --card-lead: #343746;
+        --card-worker: #242632;
+        --card-hover: #383b4b;
+        --card-active: #44475a;
+
+        --border-field: #44475a;
+        --border-secondary: #6272a4;
+
+        --toggle-bg: #21222c;
+        --toggle-hover: #343746;
+        --toggle-color: #a0a8cd;
+
+        --dropdown-shadow: 0 14px 28px rgba(0, 0, 0, 0.6);
+        --option-border: #343746;
+        --option-hover: #44475a;
+
+        --heading-color: #bd93f9;
+        --eyebrow-color: #ff79c6;
+
+        --pill-bg: #44475a;
+        --pill-color: #f8f8f2;
+        --pill-completed-bg: #1d3b2b;
+        --pill-completed-color: #50fa7b;
+        --pill-failed-bg: #3d1f24;
+        --pill-failed-color: #ff5555;
+        --pill-running-bg: #1e2f3d;
+        --pill-running-color: #8be9fd;
+
+        --tree-line: #6272a4;
+        --tree-node-border: #bd93f9;
+
+        --table-border: #383b4b;
+        --table-code-bg: #21222c;
+
+        --raw-bg: #21222c;
+        --entry-border: #343746;
+        --entry-strong: #50fa7b;
+        --readable-title: #f8f8f2;
+        --toggle-btn-selected-bg: #44475a;
+
+        --notice-border: #ff5555;
+        --notice-color: #ff5555;
+        --notice-bg: #331c20;
+        --notice-success-bg: #1d3b2b;
+        --notice-success-border: #50fa7b;
+        --notice-success-color: #50fa7b;
+        --notice-warning-bg: #3b361d;
+        --notice-warning-border: #f1fa8c;
+        --notice-warning-color: #f1fa8c;
+        --notice-error-bg: #3d1f24;
+        --notice-error-border: #ff5555;
+        --notice-error-color: #ff5555;
+
+        --diff-scope-active-bg: #44475a;
+        --diff-scope-active-color: #50fa7b;
+        --diff-file-active-bg: #383b4b;
+        --diff-file-header-bg: #21222c;
+        --diff-add-bg: #1d3b2b;
+        --diff-add-color: #50fa7b;
+        --diff-del-bg: #3d1f24;
+        --diff-del-color: #ff5555;
+        --diff-hunk-bg: #2b283d;
+        --diff-hunk-color: #bd93f9;
+
+        --model-id-color: #8be9fd;
+        --live-dot: #50fa7b;
+        --live-dot-off: #6272a4;
+      }
+    }
+
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #282a36;
+      --side: #21222c;
+      --paper: #2e303e;
+      --ink: #f8f8f2;
+      --muted: #a0a8cd;
+      --line: #44475a;
+      --green: #50fa7b;
+      --green-hover: #69ff94;
+      --blue: #8be9fd;
+      --red: #ff5555;
+      --amber: #f1fa8c;
+      --primary-ink: #21222c;
+
+      --card-bg: #282a36;
+      --card-border: #44475a;
+      --card-lead: #343746;
+      --card-worker: #242632;
+      --card-hover: #383b4b;
+      --card-active: #44475a;
+
+      --border-field: #44475a;
+      --border-secondary: #6272a4;
+
+      --toggle-bg: #21222c;
+      --toggle-hover: #343746;
+      --toggle-color: #a0a8cd;
+
+      --dropdown-shadow: 0 14px 28px rgba(0, 0, 0, 0.6);
+      --option-border: #343746;
+      --option-hover: #44475a;
+
+      --heading-color: #bd93f9;
+      --eyebrow-color: #ff79c6;
+
+      --pill-bg: #44475a;
+      --pill-color: #f8f8f2;
+      --pill-completed-bg: #1d3b2b;
+      --pill-completed-color: #50fa7b;
+      --pill-failed-bg: #3d1f24;
+      --pill-failed-color: #ff5555;
+      --pill-running-bg: #1e2f3d;
+      --pill-running-color: #8be9fd;
+
+      --tree-line: #6272a4;
+      --tree-node-border: #bd93f9;
+
+      --table-border: #383b4b;
+      --table-code-bg: #21222c;
+
+      --raw-bg: #21222c;
+      --entry-border: #343746;
+      --entry-strong: #50fa7b;
+      --readable-title: #f8f8f2;
+      --toggle-btn-selected-bg: #44475a;
+
+      --notice-border: #ff5555;
+      --notice-color: #ff5555;
+      --notice-bg: #331c20;
+      --notice-success-bg: #1d3b2b;
+      --notice-success-border: #50fa7b;
+      --notice-success-color: #50fa7b;
+      --notice-warning-bg: #3b361d;
+      --notice-warning-border: #f1fa8c;
+      --notice-warning-color: #f1fa8c;
+      --notice-error-bg: #3d1f24;
+      --notice-error-border: #ff5555;
+      --notice-error-color: #ff5555;
+
+      --diff-scope-active-bg: #44475a;
+      --diff-scope-active-color: #50fa7b;
+      --diff-file-active-bg: #383b4b;
+      --diff-file-header-bg: #21222c;
+      --diff-add-bg: #1d3b2b;
+      --diff-add-color: #50fa7b;
+      --diff-del-bg: #3d1f24;
+      --diff-del-color: #ff5555;
+      --diff-hunk-bg: #2b283d;
+      --diff-hunk-color: #bd93f9;
+
+      --model-id-color: #8be9fd;
+      --live-dot: #50fa7b;
+      --live-dot-off: #6272a4;
+    }
+
+    [data-theme="dark"] img[src*="agent-codex"] { filter: invert(0.97) brightness(1.05); }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) img[src*="agent-codex"] { filter: invert(0.97) brightness(1.05); }
+    }
+
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+    button,input,select,textarea { font:inherit; }
+    button { cursor:pointer; }
+    button:disabled { cursor:not-allowed; opacity:.55; }
+    :focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
+    ::placeholder { color:var(--muted); opacity:0.8; }
+    .shell { display:grid; grid-template-columns:var(--sidebar-width,208px) minmax(0,1fr); min-height:100vh; }
+    .sidebar { position:sticky; top:0; height:100vh; min-width:0; background:var(--side); }
+    .sidebar-toggle { display:flex; align-items:center; justify-content:flex-end; width:100%; min-height:44px; padding:0 12px; border:0; border-bottom:1px solid var(--line); background:var(--side); color:var(--ink); }
+    .sidebar-collapsed .sidebar-toggle { justify-content:center; }
+    .sidebar-toggle:hover { background:var(--card-hover); }
+    .sidebar-resizer { position:absolute; top:0; bottom:0; right:-5px; width:10px; cursor:col-resize; touch-action:none; z-index:2; }
+    .sidebar-resizer:hover,.sidebar-resizer:focus-visible,.sidebar-resizer.dragging { background:var(--line); }
+    .shell.sidebar-collapsed { grid-template-columns:64px minmax(0,1fr); }
+    .sidebar-collapsed aside,.sidebar-collapsed .sidebar-resizer { display:none; }
+    .run-tabs { display:flex; gap:8px; border-bottom:1px solid var(--line); margin-bottom:20px; }
+    .run-tab { min-height:44px; padding:8px 14px; border:0; border-bottom:3px solid transparent; background:transparent; color:var(--muted); font-weight:650; }
+    .run-tab[aria-selected="true"] { border-bottom-color:var(--green); color:var(--ink); }
+    .run-tab:hover { background:var(--card-hover); }
+    .tab-panel[hidden] { display:none; }
+    .tab-panel { container-type:inline-size; }
+    .activity-layout { display:grid; grid-template-columns:minmax(0,clamp(280px,var(--workflow-width,40%),calc(100% - 320px))) 20px minmax(0,1fr); align-items:start; }
+    .activity-splitter { align-self:stretch; min-height:120px; position:relative; cursor:col-resize; touch-action:none; }
+    .activity-splitter:before { content:""; position:absolute; top:0; bottom:0; left:9px; width:2px; background:var(--line); }
+    .activity-splitter:after { content:""; position:absolute; top:50%; left:5px; width:10px; height:38px; transform:translateY(-50%); border:1px solid var(--border-secondary); border-radius:5px; background:var(--paper); }
+    .activity-splitter:hover:before,.activity-splitter:focus-visible:before,.activity-splitter.dragging:before { background:var(--green); }
+    .activity-splitter:focus-visible { outline-offset:-2px; }
+    .stage-picker { margin:14px 0; max-width:420px; }
+    aside { background:var(--side); border-right:1px solid var(--line); padding:18px 12px; height:calc(100% - 44px); overflow:auto; }
+    main { padding:28px clamp(18px,4vw,64px) 70px; min-width:0; }
+    .brand { display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:17px; }
+    .brand strong { font:700 23px/1.1 Georgia,serif; letter-spacing:-.04em; }
+    .brand span,.muted { color:var(--muted); }
+    .brand span { font-size:10px; }
+    .theme-toggle-group { display:inline-flex; align-items:center; background:var(--toggle-bg); border:1px solid var(--line); border-radius:6px; padding:2px; gap:1px; flex-shrink:0; }
+    .theme-btn { display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px; padding:0; border:0; border-radius:4px; background:transparent; color:var(--muted); cursor:pointer; transition:background .15s ease,color .15s ease; }
+    .theme-btn:hover { color:var(--ink); background:var(--card-hover); }
+    .theme-btn.active { background:var(--paper); color:var(--green); box-shadow:0 1px 3px rgba(0,0,0,.15); }
+    :root[data-theme="dark"] .theme-btn.active { background:var(--card-active); color:var(--green); box-shadow:0 1px 3px rgba(0,0,0,.35); }
+    .primary,.secondary,.text-button { min-height:44px; border-radius:7px; padding:9px 14px; font-weight:650; }
+    .primary { background:var(--green); border:1px solid var(--green); color:var(--primary-ink, white); }
+    .primary:hover { background:var(--green-hover); }
+    .secondary { background:var(--paper); border:1px solid var(--border-secondary); color:var(--ink); }
+    .secondary:hover { background:var(--card-hover); }
+    .text-button { background:transparent; border:1px solid transparent; color:var(--green); padding-inline:8px; text-align:left; }
+    .text-button:hover { text-decoration:underline; }
+    .new-button { width:100%; margin-bottom:18px; }
+    .search,.field { width:100%; border:1px solid var(--border-field); background:var(--paper); color:var(--ink); border-radius:7px; padding:10px 12px; }
+    .field { min-height:44px; }
+    select.field { padding-right:34px; cursor:pointer; }
+    .agent-select,.model-control { position:relative; min-width:0; }
+    .agent-select .field { padding-left:45px; }
+    .agent-select-icon { position:absolute; z-index:1; left:12px; top:22px; width:22px; height:22px; object-fit:contain; transform:translateY(-50%); pointer-events:none; }
+    .agent-select-icon[hidden] { display:none; }
+    .agent-account { margin-top:7px; color:var(--muted); font-size:12px; overflow-wrap:anywhere; }
+    .agent-account strong { color:var(--ink); font-weight:650; }
+    .model-control .field { padding-right:46px; }
+    .model-toggle { position:absolute; right:1px; top:1px; bottom:1px; width:42px; border:0; border-left:1px solid var(--line); border-radius:0 6px 6px 0; background:var(--toggle-bg); color:var(--toggle-color); }
+    .model-toggle:hover { background:var(--toggle-hover); }
+    .model-toggle:after { content:""; display:inline-block; width:7px; height:7px; border-right:2px solid currentColor; border-bottom:2px solid currentColor; transform:rotate(45deg) translate(-2px,-2px); }
+    .model-options { position:absolute; z-index:10; top:calc(100% + 5px); left:0; right:0; max-height:260px; overflow:auto; border:1px solid var(--border-secondary); border-radius:7px; background:var(--paper); box-shadow:var(--dropdown-shadow); }
+    .model-options[hidden] { display:none; }
+    .model-option { display:block; width:100%; padding:9px 12px; border:0; border-bottom:1px solid var(--option-border); background:transparent; color:var(--ink); text-align:left; }
+    .model-option:last-child { border-bottom:0; }
+    .model-option:hover,.model-option.active { background:var(--option-hover); }
+    .model-option strong,.model-option small { display:block; overflow-wrap:anywhere; }
+    .model-option strong { font-size:13px; }
+    .model-option small { color:var(--muted); font-size:11px; }
+    .model-empty { padding:11px 12px; color:var(--muted); font-size:12px; }
+    .search { height:36px; min-height:36px; padding:6px 10px; margin-bottom:7px; font-size:12px; }
+    .project-group { margin-top:10px; }
+    .workspace-heading { display:flex; align-items:center; gap:7px; width:100%; min-height:44px; padding:7px 5px; border:0; border-radius:4px; background:transparent; text-align:left; color:var(--ink); font-size:12px; font-weight:700; }
+    .workspace-heading:hover { background:var(--card-hover); }
+    .workspace-heading .workspace-name { min-width:0; overflow-wrap:anywhere; flex:1; }
+    .workspace-icon { width:16px; height:16px; flex:none; }
+    .disclosure-icon { width:6px; height:6px; flex:none; border-right:1.5px solid currentColor; border-bottom:1.5px solid currentColor; transform:rotate(-45deg); margin:0 3px; }
+    .workspace-heading[aria-expanded="true"] .disclosure-icon { transform:rotate(45deg); }
+    .run-count { color:var(--muted); font-size:10px; font-weight:500; flex:none; }
+    .project-runs { margin-left:13px; padding-left:7px; border-left:1px solid var(--line); }
+    .worktree-group { margin-top:4px; }
+    .worktree-heading { color:var(--blue); font-size:11px; font-weight:650; }
+    .worktree-label { display:block; color:var(--muted); font-size:10px; font-weight:500; margin-top:2px; overflow-wrap:anywhere; }
+    .worktree-runs { margin-left:13px; padding-left:7px; border-left:1px solid var(--line); }
+    .run { display:block; width:100%; border:0; border-left:2px solid transparent; border-radius:3px; text-align:left; background:transparent; padding:8px 9px; color:inherit; margin-bottom:2px; }
+    .run:hover { background:var(--card-hover); }
+    .run.active { background:var(--card-active); border-left-color:var(--green); }
+    .run-title { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-weight:650; line-height:1.32; margin:4px 0; overflow-wrap:anywhere; font-size:12px; }
+    .run-meta { color:var(--muted); font-size:10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .sub { color:var(--muted); font-size:12px; overflow-wrap:anywhere; }
+    .topline,.section-head,.card-head { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+    .eyebrow { font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--eyebrow-color); }
+    .pill { display:inline-block; flex:none; border-radius:4px; padding:3px 7px; background:var(--pill-bg); color:var(--pill-color); font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.03em; }
+    .pill.completed { background:var(--pill-completed-bg); color:var(--pill-completed-color); }
+    .pill.failed,.pill.completed_with_errors,.pill.timed_out { background:var(--pill-failed-bg); color:var(--pill-failed-color); }
+    .pill.planning,.pill.delegated,.pill.workers_running,.pill.resuming,.pill.running,.pill.launching { background:var(--pill-running-bg); color:var(--pill-running-color); }
+    .run .pill { font-size:9px; padding:2px 5px; }
+    .hero { border-bottom:1px solid var(--line); padding-bottom:8px; margin-bottom:17px; }
+    h1 { margin:8px 0 10px; font:700 clamp(24px,2.6vw,36px)/1.15 Georgia,serif; letter-spacing:-.03em; overflow-wrap:anywhere; }
+    .task-heading { margin:6px 0; font:650 clamp(20px,2vw,22px)/1.28 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; letter-spacing:-.015em; max-width:72ch; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
+    .task-disclosure { margin-top:6px; }
+    .task-disclosure-btn { font-size:13px; color:var(--green); cursor:pointer; font-weight:600; user-select:none; }
+    .task-disclosure-btn:hover { text-decoration:underline; }
+    .task-full-body { margin-top:8px; padding:12px 14px; background:var(--paper); border:1px solid var(--line); border-radius:7px; font-size:14px; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; max-width:72ch; }
+    h2 { margin:0; font:700 21px/1.2 Georgia,serif; }
+    h3 { margin:0; font-size:15px; font-weight:600; line-height:1.3; overflow-wrap:anywhere; }
+    p { margin:0; }
+    .panel { background:var(--paper); border:1px solid var(--line); border-radius:9px; padding:18px; min-width:0; }
+    .section-head { margin-bottom:14px; }
+    .sequence { position:relative; display:grid; gap:0; padding-left:22px; }
+    .sequence:before { content:""; position:absolute; top:17px; bottom:17px; left:8px; width:2px; background:var(--tree-line); }
+    .agent-card { position:relative; background:var(--card-bg); border:1px solid var(--card-border); border-radius:6px; padding:10px 12px; min-width:0; cursor:pointer; }
+    .agent-card:hover { border-color:var(--border-secondary); }
+    .agent-card:before { content:""; position:absolute; left:-20px; top:17px; width:10px; height:10px; border:2px solid var(--tree-node-border); border-radius:50%; background:var(--paper); z-index:1; }
+    .agent-card.lead,.agent-card.review { background:var(--card-lead); min-height:100px; }
+    .agent-card.worker { background:var(--card-worker); }
+    .agent-card.worker:before { left:-14px; top:23px; width:14px; height:2px; border:0; border-radius:0; background:var(--tree-line); }
+    .agent-card.active { outline:2px solid var(--blue); outline-offset:1px; }
+    .agent-card .role { color:var(--muted); font-size:10px; font-weight:750; text-transform:uppercase; letter-spacing:.07em; margin-bottom:4px; }
+    .agent-model { display:flex; align-items:center; gap:7px; flex-wrap:wrap; margin-top:6px; }
+    .agent-chip { display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:650; }
+    .agent-chip img { width:20px; height:20px; object-fit:contain; }
+    .model-id { color:var(--model-id-color); font-size:12px; overflow-wrap:anywhere; }
+    .agent-card .detail { color:var(--muted); margin-top:5px; font-size:12px; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+    .agent-card .meta { color:var(--muted); margin-top:5px; font-size:11px; }
+    .card-action { display:flex; justify-content:flex-end; margin-top:6px; }
+    .activity-link { background:transparent; border:0; color:var(--muted); font-size:12px; font-weight:600; padding:2px 4px; cursor:pointer; }
+    .activity-link:hover { color:var(--green); text-decoration:underline; }
+    .branch { margin:0; padding:0; display:grid; gap:8px; }
+    .connector { height:12px; }
+    .branch { margin:0; padding:0; display:grid; gap:6px; }
+    .agent-card.shadow-attempt {
+      border: 1.5px dashed var(--notice-border, var(--muted)) !important;
+      background: transparent !important;
+      opacity: 0.62;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+      filter: grayscale(0.25);
+    }
+    .agent-card.shadow-attempt:hover {
+      opacity: 0.9;
+      border-color: var(--line) !important;
+    }
+    .agent-card.shadow-attempt:before {
+      background: var(--muted) !important;
+      opacity: 0.6;
+    }
+    .worker-card-actions { display:flex; align-items:center; gap:8px; margin-top:8px; }
+    .retry-trigger-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--pill-failed-color);
+      background: var(--pill-failed-bg);
+      border: 1px solid var(--notice-error-border);
+      border-radius: 4px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .retry-trigger-btn:hover {
+      background: var(--red);
+      color: #fff;
+      border-color: var(--red);
+    }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.45);
+      backdrop-filter: blur(2px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+      padding: 16px;
+      animation: modalFadeIn 0.15s ease-out;
+    }
+    @keyframes modalFadeIn { from { opacity: 0; } to { opacity: 1; } }
+    .modal-dialog {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      box-shadow: var(--dropdown-shadow), 0 20px 40px rgba(0, 0, 0, 0.2);
+      max-width: 520px;
+      width: 100%;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      color: var(--ink);
+      animation: modalSlideUp 0.15s ease-out;
+    }
+    @keyframes modalSlideUp { from { transform: translateY(8px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 10px;
+    }
+    .modal-header h3 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--heading-color);
+    }
+    .modal-close-btn {
+      background: transparent;
+      border: none;
+      font-size: 20px;
+      line-height: 1;
+      cursor: pointer;
+      color: var(--muted);
+      padding: 4px 8px;
+      border-radius: 4px;
+    }
+    .modal-close-btn:hover { color: var(--ink); }
+    .modal-body { display: flex; flex-direction: column; gap: 12px; }
+    .modal-worker-title { font-size: 14px; color: var(--ink); }
+    .modal-error-preview {
+      font-size: 12px;
+      padding: 8px 10px;
+      background: var(--notice-error-bg);
+      border: 1px solid var(--notice-error-border);
+      color: var(--notice-error-color);
+      border-radius: 6px;
+      max-height: 80px;
+      overflow-y: auto;
+      word-break: break-word;
+    }
+    .modal-section-label { font-size: 13px; font-weight: 600; color: var(--muted); }
+    .retry-options { display: flex; flex-direction: column; gap: 10px; }
+    .retry-option {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 12px;
+      border: 1.5px solid var(--line);
+      border-radius: 8px;
+      background: var(--card-bg);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .retry-option:hover {
+      border-color: var(--border-secondary);
+      background: var(--card-hover);
+    }
+    .retry-option.selected {
+      border-color: var(--green);
+      background: var(--card-active);
+    }
+    .retry-option input[type="radio"] { margin-top: 3px; accent-color: var(--green); }
+    .retry-option-content { display: flex; flex-direction: column; gap: 3px; }
+    .retry-option-title { font-size: 13px; font-weight: 650; color: var(--ink); display: flex; align-items: center; gap: 6px; }
+    .badge-recommended {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--pill-completed-color);
+      background: var(--pill-completed-bg);
+      padding: 1px 6px;
+      border-radius: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .retry-option-desc { font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+    .modal-footer {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+      border-top: 1px solid var(--line);
+      padding-top: 12px;
+    }
+    .plan-doc-wrap { margin-top: 10px; margin-bottom: 12px; }
+    .plan-doc-toggle-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink);
+      cursor: pointer;
+    }
+    .plan-doc-toggle-row input[type="checkbox"] {
+      accent-color: var(--green);
+      width: 16px;
+      height: 16px;
+      cursor: pointer;
+    }
+    .plan-doc-section {
+      background: var(--card-worker);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 12px 14px;
+      margin-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .plan-doc-mode-selector { display: flex; gap: 8px; margin-bottom: 4px; }
+    .plan-mode-btn {
+      background: var(--toggle-bg);
+      border: 1px solid transparent;
+      color: var(--toggle-color);
+      border-radius: 5px;
+      padding: 3px 9px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .plan-mode-btn.active {
+      background: var(--card-active);
+      color: var(--ink);
+      border-color: var(--border-secondary);
+    }
+    .stage-status { display:inline-flex; align-items:center; gap:4px; font-size:12px; font-weight:600; }
+    .stage-status.completed { color:var(--green); }
+    .stage-status.failed,.stage-status.completed_with_errors,.stage-status.error,.stage-status.timed_out { color:#fff; background:var(--red); padding:2px 7px; border-radius:4px; font-weight:700; }
+    .stage-status.planning,.stage-status.running,.stage-status.launching,.stage-status.resuming,.stage-status.workers_running { color:var(--blue); }
+    .stage-status.pending { color:var(--muted); }
+    .stage-status .status-icon { font-weight:700; }
+    .summary-table { width:100%; border-collapse:collapse; font-size:13px; margin-bottom:14px; }
+    .summary-table th { text-align:left; padding:6px 10px; border-bottom:2px solid var(--line); color:var(--muted); font-weight:650; font-size:11px; text-transform:uppercase; letter-spacing:.05em; }
+    .summary-table td { padding:7px 10px; border-bottom:1px solid var(--table-border); vertical-align:middle; overflow-wrap:anywhere; }
+    .summary-table tr:last-child td { border-bottom:0; }
+    .summary-table code { background:var(--table-code-bg); color:var(--ink); padding:2px 6px; border-radius:4px; font-size:12px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; overflow-wrap:anywhere; }
+    .result-details { margin-top:16px; border-top:1px solid var(--line); padding-top:13px; }
+    .result-details h3 { margin-bottom:8px; }
+    .result-details dl { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:5px 12px; margin:0; font-size:13px; }
+    .result-details dt { color:var(--muted); }
+    .result-details dd { margin:0; overflow-wrap:anywhere; }
+    .result-details .result-group { margin-top:12px; }
+    .result-details .result-group:first-of-type { margin-top:0; }
+    .raw-disclosure { margin-top:14px; border-top:1px solid var(--line); padding-top:10px; }
+    .raw-disclosure summary { font-size:12px; font-weight:650; color:var(--muted); cursor:pointer; user-select:none; }
+    .raw-disclosure summary:hover { color:var(--ink); }
+    .raw-actions { display:flex; justify-content:flex-end; margin:8px 0; }
+    .raw-pre { margin:0; padding:10px; background:var(--raw-bg); border:1px solid var(--line); border-radius:6px; font:11px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace; white-space:pre-wrap; overflow-wrap:anywhere; max-height:220px; overflow:auto; color:var(--ink); }
+    .feed { background:var(--paper); border:0; border-radius:0; max-height:65vh; overflow:auto; }
+    .entry { background:var(--paper); padding:7px 2px 8px; border-bottom:1px solid var(--entry-border); }
+    .entry:last-child { border-bottom:0; }
+    .entry strong { font-size:12px; color:var(--entry-strong); }
+    .entry small { display:block; color:var(--muted); font-size:11px; }
+    .entry pre { margin:3px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace; color:var(--ink); }
+    .entry.error pre,.error { color:var(--red); }
+    .readable-head { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:2px; }
+    .readable-title { font-size:13px; color:var(--readable-title); font-weight:650; }
+    .state-tag { font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; padding:1px 5px; border-radius:3px; background:var(--pill-bg); color:var(--pill-color); }
+    .readable-text { font-size:12px; color:var(--muted); white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.35; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+    .entry-time { color:var(--muted); font-size:10px; margin-bottom:1px; }
+    .activity-controls { display:flex; align-items:center; gap:10px; }
+    .raw-toggle-btn { min-height:30px; padding:3px 10px; font-size:12px; border:1px solid var(--line); background:transparent; color:var(--muted); }
+    .raw-toggle-btn:hover { background:var(--card-hover); color:var(--ink); }
+    .raw-toggle-btn.selected { background:var(--toggle-btn-selected-bg); color:var(--ink); }
+    .mode-control { display:inline-flex; }
+    .mode-control .raw-toggle-btn + .raw-toggle-btn { border-left:0; }
+    .mode-control .raw-toggle-btn:first-child { border-radius:5px 0 0 5px; }
+    .mode-control .raw-toggle-btn:last-child { border-radius:0 5px 5px 0; }
+    .activity-title { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+    .empty { color:var(--muted); padding:18px; font-size:13px; }
+    .result { white-space:pre-wrap; overflow-wrap:anywhere; }
+    .result-preview { margin-top:14px; }
+    .path { margin-top:16px; color:var(--muted); font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace; overflow-wrap:anywhere; }
+    .form { display:grid; gap:20px; }
+    .control-group-head { margin:16px 0 8px; }
+    .control-group-head h3 { margin:0; font-size:14px; font-weight:700; color:var(--heading-color); }
+    .control-row { display:grid; grid-template-columns:1fr 1.6fr 1fr; gap:12px; align-items:start; margin-bottom:14px; }
+    .worker-section-head { display:flex; justify-content:space-between; align-items:center; margin:16px 0 8px; }
+    .worker-section-head h3 { margin:0; font-size:14px; font-weight:700; color:var(--heading-color); }
+    .worker-count-control { display:flex; align-items:center; gap:8px; }
+    .worker-count-control label { margin:0; font-size:12px; font-weight:650; color:var(--muted); }
+    .worker-count-control select { min-height:36px; padding:4px 28px 4px 10px; font-size:13px; }
+    .advanced-section { margin-top:16px; border-top:1px solid var(--line); padding-top:12px; }
+    .advanced-summary { font-size:13px; font-weight:650; color:var(--muted); cursor:pointer; user-select:none; }
+    .advanced-summary:hover { color:var(--ink); }
+    .advanced-fields { margin-top:12px; }
+    label { display:block; font-size:13px; font-weight:650; margin-bottom:5px; }
+    textarea.field { min-height:88px; height:88px; resize:none; }
+    .help { color:var(--muted); font-size:12px; margin-top:5px; }
+    .installed { color:var(--muted); font-size:12px; margin-top:9px; }
+    .form-actions { display:flex; justify-content:flex-end; align-items:center; gap:12px; flex-wrap:wrap; margin-top:2px; }
+    .summary-metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin-bottom:18px; }
+    .summary-metric strong { display:block; font-size:19px; line-height:1.2; }
+    .summary-metric span { color:var(--muted); font-size:11px; }
+    .summary-group { margin-top:13px; }
+    .summary-group h3 { margin-bottom:5px; }
+    .summary-group ul { margin:0; padding-left:18px; }
+    .summary-group li { overflow-wrap:anywhere; }
+    .notice { padding:11px 13px; border:1px solid var(--notice-border); color:var(--notice-color); background:var(--notice-bg); border-radius:7px; }
+    .live { display:inline-flex; align-items:center; gap:6px; color:var(--muted); font-size:12px; }
+    .live:before { content:""; width:7px; height:7px; border-radius:50%; background:var(--live-dot-off); }
+    .live.connected:before { background:var(--live-dot); }
+    @media(max-width:1060px) { .activity-layout { grid-template-columns:minmax(0,1fr); gap:20px; } .activity-splitter { display:none; } }
+    @container(max-width:640px) { .activity-layout { grid-template-columns:minmax(0,1fr); gap:20px; } .activity-splitter { display:none; } }
+    @media(max-width:720px) {
+      .shell,.shell.sidebar-collapsed { display:block; }
+      .sidebar { position:static; height:auto; }
+      .sidebar-resizer { display:none; }
+      .sidebar-toggle,.sidebar-collapsed .sidebar-toggle { justify-content:flex-start; padding-inline:16px; }
+      aside { height:auto; max-height:38vh; border-right:0; border-bottom:1px solid var(--line); padding:16px; }
+      main { padding:22px 16px 60px; }
+      .control-row { grid-template-columns:1fr; }
+      .worker-section-head { flex-direction:column; align-items:flex-start; gap:8px; }
+      .summary-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
+      .activity .section-head { flex-wrap:wrap; }
+      .activity-controls .raw-toggle-btn { min-height:44px; }
+    }
+    .run-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:14px; }
+    .run-actions button { min-height:36px; padding:6px 14px; font-size:13px; font-weight:650; }
+    .danger-btn { border-color:var(--notice-border); color:var(--red); }
+    .danger-btn:hover { background:var(--notice-bg); }
+    .action-outcome { margin-top:12px; }
+    .notice.success { background:var(--notice-success-bg); border-color:var(--notice-success-border); color:var(--notice-success-color); }
+    .notice.warning { background:var(--notice-warning-bg); border-color:var(--notice-warning-border); color:var(--notice-warning-color); }
+    .notice.error { background:var(--notice-error-bg); border-color:var(--notice-error-border); color:var(--notice-error-color); }
+    .diff-panel { margin-top:0; }
+    .diff-scope-bar { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+    .diff-scope-btn { min-height:28px; padding:2px 10px; font-size:12px; border:1px solid var(--line); border-radius:5px; background:var(--paper); color:var(--muted); font-weight:600; cursor:pointer; }
+    .diff-scope-btn:hover { background:var(--card-hover); color:var(--ink); }
+    .diff-scope-btn.active { background:var(--diff-scope-active-bg); border-color:var(--green); color:var(--diff-scope-active-color); }
+    .diff-file-nav { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; padding-bottom:6px; border-bottom:1px solid var(--line); }
+    .diff-file-btn { min-height:28px; padding:2px 9px; font-size:12px; border:1px solid var(--line); border-radius:4px; background:var(--paper); color:var(--ink); font-weight:600; cursor:pointer; }
+    .diff-file-btn:hover { background:var(--card-hover); }
+    .diff-file-btn.active { background:var(--diff-file-active-bg); border-color:var(--border-secondary); font-weight:700; }
+    .diff-file-btn .diff-stat-add { color:var(--green); margin-left:4px; }
+    .diff-file-btn .diff-stat-del { color:var(--red); margin-left:2px; }
+    .diff-viewer { border:1px solid var(--line); border-radius:7px; background:var(--paper); max-height:500px; overflow:auto; }
+    .diff-file { border-bottom:1px solid var(--line); }
+    .diff-file:last-child { border-bottom:0; }
+    .diff-file-header { display:flex; justify-content:space-between; align-items:center; padding:7px 12px; background:var(--diff-file-header-bg); border-bottom:1px solid var(--line); font-size:12px; font-weight:650; }
+    .diff-pre { margin:0; padding:6px 0; font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace; overflow-x:auto; }
+    .diff-line { padding:1px 12px; white-space:pre-wrap; word-break:break-all; }
+    .diff-line.diff-add { background:var(--diff-add-bg); color:var(--diff-add-color); }
+    .diff-line.diff-del { background:var(--diff-del-bg); color:var(--diff-del-color); }
+    .diff-line.diff-hunk { background:var(--diff-hunk-bg); color:var(--diff-hunk-color); font-weight:600; }
+    .diff-line.diff-meta { color:var(--muted); font-size:11px; }
+    .diff-line.diff-ctx { color:var(--ink); }
+    /* Board: lanes derived from run state, "Needs you" first. */
+    .board-button { width:100%; margin:-10px 0 14px; min-height:32px; font-size:12px; }
+    .board-button[aria-current="page"] { background:var(--card-active); }
+    .board-head { display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin-bottom:14px; }
+    .board-head h1 { font-size:24px; margin:0; }
+    .board-lanes { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); border:1px solid var(--line); border-radius:9px; background:var(--paper); }
+    .lane { padding:12px; border-left:1px solid var(--line); min-width:0; }
+    .lane:first-child { border-left:0; }
+    .lane-head { display:flex; gap:8px; align-items:center; font-size:12px; font-weight:700; margin-bottom:10px; }
+    .lane-head .run-count { margin-left:auto; font-size:11px; }
+    .lane-dot { width:8px; height:8px; border-radius:50%; background:var(--muted); flex:none; }
+    .lane.needs_you .lane-dot { background:var(--amber); }
+    .lane.working .lane-dot { background:var(--blue); }
+    .lane.done .lane-dot { background:var(--green); }
+    .board-card { display:block; width:100%; text-align:left; border:1px solid var(--line); border-left:3px solid var(--line); background:var(--card-bg); border-radius:7px; padding:10px; margin-bottom:8px; color:inherit; }
+    .board-card:hover,.board-card:focus-visible { background:var(--card-hover); }
+    .lane.needs_you .board-card { border-left-color:var(--amber); }
+    .lane.working .board-card { border-left-color:var(--blue); }
+    .board-card .reason { font-size:12px; margin:5px 0 3px; color:var(--ink); overflow-wrap:anywhere; }
+    .board-card .run-meta { white-space:normal; }
+    .lane .empty { padding:6px 2px; }
+    @media (max-width: 900px) {
+      .board-lanes { grid-template-columns:1fr; }
+      .lane { border-left:0; border-top:1px solid var(--line); }
+      .lane:first-child { border-top:0; }
+    }
+    /* Gates: what the supervisor measured, not what agents claimed. */
+    .gates { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:10px; margin-bottom:16px; }
+    .gate { border:1px solid var(--line); border-radius:7px; padding:10px 12px; background:var(--card-bg); min-width:0; }
+    .gate h3 { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:0 0 6px; }
+    .gate strong { display:block; font-size:15px; margin-bottom:4px; }
+    .gate strong.ok { color:var(--green); }
+    .gate strong.bad { color:var(--red); }
+    .gate strong.warn { color:var(--amber); }
+    .gate code,.next-commands code { font-size:11px; overflow-wrap:anywhere; }
+    .gate ul { margin:4px 0 0; padding-left:16px; }
+    .next-commands { margin:0 0 16px; }
+    .next-commands code { display:block; padding:5px 8px; margin-top:4px; background:var(--table-code-bg); border-radius:5px; }
+    .lane-notice { margin-top:12px; }
+    .check-row { display:flex; align-items:center; gap:6px; font-size:13px; margin:6px 0; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="sidebar">
+      <button id="sidebar-toggle" class="sidebar-toggle" type="button" aria-label="Hide sidebar" title="Hide sidebar" aria-controls="sidebar-content" aria-expanded="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path id="sidebar-toggle-arrow" d="m16 9-3 3 3 3"/></svg>
+      </button>
+    <aside id="sidebar-content" aria-label="Handoff runs">
+      <div class="brand">
+        <strong>Handoff</strong>
+        <div class="theme-toggle-group" role="radiogroup" aria-label="Color theme">
+          <button type="button" class="theme-btn" data-set-theme="light" title="Light theme" aria-label="Light theme" aria-checked="false" role="radio">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          </button>
+          <button type="button" class="theme-btn" data-set-theme="dark" title="Dark theme" aria-label="Dark theme" aria-checked="false" role="radio">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          </button>
+          <button type="button" class="theme-btn" data-set-theme="system" title="System theme" aria-label="System theme" aria-checked="true" role="radio">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          </button>
+        </div>
+      </div>
+      <button id="new" class="primary new-button" type="button">New handoff</button>
+      <button id="board" class="secondary board-button" type="button">Board</button>
+      <input id="search" class="search" type="search" placeholder="Find a task or workspace" aria-label="Find a task or workspace">
+      <div id="runs" aria-live="polite"></div>
+    </aside>
+      <div id="sidebar-resizer" class="sidebar-resizer" role="separator" aria-label="Resize sidebar" aria-controls="sidebar-content" aria-orientation="vertical" tabindex="0"></div>
+    </div>
+    <main id="main"><div class="empty">Loading runs…</div></main>
+  </div>
+  <script>
+    const runsEl=document.getElementById('runs'), mainEl=document.getElementById('main'), searchEl=document.getElementById('search');
+    let runs=[], selected=null, live=null, scope='plan', view='board', latest=null, options=null, connected=false, rawActivity=false, runTab='summary';
+    let diffScope='combined', diffFiles=[], diffSelectedFile='all', diffLoading=false, diffError=null, diffRunId=null, actionOutcome=null;
+    const shell=document.querySelector('.shell'),sidebarToggle=document.getElementById('sidebar-toggle'),sidebarResizer=document.getElementById('sidebar-resizer');
+    const sidebarWidthKey='handoff-sidebar-width',sidebarCollapsedKey='handoff-sidebar-collapsed';
+    let sidebarWidth=Number(localStorage.getItem(sidebarWidthKey))||208;
+    let sidebarCollapsed=localStorage.getItem(sidebarCollapsedKey)==='true';
+    function setSidebarWidth(value){
+      const max=Math.max(208,Math.min(480,window.innerWidth-360));
+      sidebarWidth=Math.round(Math.max(208,Math.min(max,value)));
+      shell.style.setProperty('--sidebar-width',sidebarWidth+'px');
+      sidebarResizer.setAttribute('aria-valuemin','208');
+      sidebarResizer.setAttribute('aria-valuemax',String(max));
+      sidebarResizer.setAttribute('aria-valuenow',String(sidebarWidth));
+      sidebarResizer.setAttribute('aria-valuetext',sidebarWidth+' pixels');
+      localStorage.setItem(sidebarWidthKey,String(sidebarWidth));
+      refreshActivitySplit();
+    }
+    function updateSidebar(){
+      shell.classList.toggle('sidebar-collapsed',sidebarCollapsed);
+      document.getElementById('sidebar-content').hidden=sidebarCollapsed;
+      sidebarToggle.setAttribute('aria-expanded',String(!sidebarCollapsed));
+      const label=sidebarCollapsed?'Show sidebar':'Hide sidebar';
+      sidebarToggle.setAttribute('aria-label',label);
+      sidebarToggle.title=label;
+      document.getElementById('sidebar-toggle-arrow').setAttribute('d',sidebarCollapsed?'m13 9 3 3-3 3':'m16 9-3 3 3 3');
+      localStorage.setItem(sidebarCollapsedKey,String(sidebarCollapsed));
+      refreshActivitySplit();
+    }
+    sidebarToggle.onclick=()=>{sidebarCollapsed=!sidebarCollapsed;updateSidebar();};
+    sidebarResizer.addEventListener('pointerdown',event=>{
+      if(event.button!==0)return;
+      event.preventDefault();sidebarResizer.focus();sidebarResizer.classList.add('dragging');
+      sidebarResizer.setPointerCapture(event.pointerId);
+    });
+    sidebarResizer.addEventListener('pointermove',event=>{
+      if(sidebarResizer.hasPointerCapture(event.pointerId))setSidebarWidth(event.clientX-shell.getBoundingClientRect().left);
+    });
+    const stopSidebarResize=()=>sidebarResizer.classList.remove('dragging');
+    sidebarResizer.addEventListener('pointerup',event=>{if(sidebarResizer.hasPointerCapture(event.pointerId))sidebarResizer.releasePointerCapture(event.pointerId);stopSidebarResize();});
+    sidebarResizer.addEventListener('lostpointercapture',stopSidebarResize);
+    sidebarResizer.addEventListener('keydown',event=>{
+      if(event.key==='ArrowLeft'||event.key==='ArrowRight'){event.preventDefault();setSidebarWidth(sidebarWidth+(event.key==='ArrowRight'?16:-16));}
+      else if(event.key==='Home'){event.preventDefault();setSidebarWidth(208);}
+      else if(event.key==='End'){event.preventDefault();setSidebarWidth(480);}
+    });
+    window.addEventListener('resize',()=>{setSidebarWidth(sidebarWidth);updateSidebar();});
+    setSidebarWidth(sidebarWidth);updateSidebar();
+    const names={codex:'Codex',agy:'Antigravity',claude:'Claude Code',gemini:'Gemini CLI'};
+    const icons={codex:'/assets/agent-codex.svg',agy:'/assets/agent-antigravity.svg',claude:'/assets/agent-claude.svg',gemini:'/assets/agent-gemini.svg'};
+    const el=(tag,cls,text)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=String(text);return node;};
+    const activitySplitKey='handoff-run-split';
+    let activitySplitWidth=Number(localStorage.getItem(activitySplitKey))||40;
+    function setActivitySplit(layout,value,persist=false){
+      const width=layout.getBoundingClientRect().width,splitter=layout.querySelector('.activity-splitter');
+      if(!splitter)return;
+      const min=width>640?280/width*100:0,max=width>640?(width-320)/width*100:100;
+      const actual=Math.max(min,Math.min(max,value));
+      layout.style.setProperty('--workflow-width',actual+'%');
+      splitter.setAttribute('aria-valuemin',String(Math.round(min)));
+      splitter.setAttribute('aria-valuemax',String(Math.round(max)));
+      splitter.setAttribute('aria-valuenow',String(Math.round(actual)));
+      splitter.setAttribute('aria-valuetext',Math.round(actual)+'% workflow width');
+      if(persist){activitySplitWidth=actual;localStorage.setItem(activitySplitKey,String(actual));}
+    }
+    function refreshActivitySplit(){
+      const layout=mainEl.querySelector('.activity-layout');
+      if(layout)setActivitySplit(layout,activitySplitWidth);
+    }
+    window.addEventListener('resize',refreshActivitySplit);
+    function activitySplitterFor(layout){
+      const splitter=el('div','activity-splitter');splitter.id='activity-splitter';splitter.tabIndex=0;
+      splitter.setAttribute('role','separator');splitter.setAttribute('aria-label','Resize Agent workflow and Activity log');splitter.setAttribute('aria-orientation','vertical');splitter.setAttribute('aria-controls','agent-workflow activity');
+      const activeLayout=()=>mainEl.querySelector('.activity-layout')||layout;
+      const update=value=>setActivitySplit(activeLayout(),value,true);
+      splitter.addEventListener('pointerdown',event=>{
+        if(event.button!==0)return;
+        event.preventDefault();splitter.focus();splitter.classList.add('dragging');
+        const move=pointer=>{const bounds=activeLayout().getBoundingClientRect();if(bounds.width)update((pointer.clientX-bounds.left)/bounds.width*100);};
+        const stop=()=>{splitter.classList.remove('dragging');document.removeEventListener('pointermove',move);document.removeEventListener('pointerup',stop);document.removeEventListener('pointercancel',stop);};
+        document.addEventListener('pointermove',move);document.addEventListener('pointerup',stop);document.addEventListener('pointercancel',stop);
+      });
+      splitter.addEventListener('keydown',event=>{
+        if(event.key==='ArrowLeft'||event.key==='ArrowRight'){event.preventDefault();update(Number(splitter.getAttribute('aria-valuenow'))+(event.key==='ArrowRight'?5:-5));}
+        else if(event.key==='Home'){event.preventDefault();update(0);}
+        else if(event.key==='End'){event.preventDefault();update(100);}
+      });
+      return splitter;
+    }
+    function agentChip(agent){const chip=el('span','agent-chip');if(icons[agent]){const img=el('img');img.src=icons[agent];img.alt='';chip.append(img);}chip.append(el('span','',names[agent]||agent||'Agent'));return chip;}
+    const short=value=>(value||'').split('/').filter(Boolean).pop()||value||'';
+    const date=value=>value?new Date(value*1000).toLocaleString():'Time unavailable';
+    const modelText=(agent,model,effort)=>[names[agent]||agent||'Agent',model||'Model pending',effort&&effort!=='default'?effort+' effort':null].filter(Boolean).join(' · ');
+    function readableResult(value){
+      if(typeof value!=='string')return value;
+      try{const parsed=JSON.parse(value);if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed)){
+        return Object.entries(parsed).filter(([key])=>key!=='evidence').map(([key,item])=>key.replaceAll('_',' ')+': '+item).join(' · ');
+      }}catch(_error){}
+      return value;
+    }
+    function badge(status){
+      const isTimeout = status==='timed_out'||status==='timed out';
+      const label = isTimeout ? 'Timed out' : (status||'unknown').replaceAll('_',' ');
+      return el('span','pill '+(isTimeout?'timed_out':status||''),label);
+    }
+    function stageStatus(status, error){
+      const norm=(status||'pending').toLowerCase();
+      const isTimeout = norm==='timed_out' || norm==='timed out' || (typeof error==='string' && /timed\s*out/i.test(error));
+      const wrap=el('span','stage-status '+(isTimeout?'timed_out':norm));
+      if(norm==='completed'){
+        wrap.append(el('span','status-icon','✓'),document.createTextNode(' Completed'));
+      }else if(isTimeout){
+        wrap.append(el('span','status-icon','⏱'),document.createTextNode(' Timed out'));
+      }else if(norm==='failed'||norm==='completed_with_errors'||norm==='error'){
+        wrap.append(el('span','status-icon','✕'),document.createTextNode(' Failed'));
+      }else if(norm==='running'||norm==='planning'||norm==='launching'||norm==='resuming'||norm==='workers_running'){
+        wrap.append(el('span','status-icon','●'),document.createTextNode(' '+norm.replaceAll('_',' ')));
+      }else{
+        wrap.append(document.createTextNode('Pending'));
+      }
+      return wrap;
+    }
+    async function json(url,init){const response=await fetch(url,{cache:'no-store',...init});const data=await response.json();if(!response.ok)throw Error(data.error||'Request failed: '+response.status);return data;}
+    const collapseKey='handoff-collapsed-projects';
+    let collapsedGroups=new Set();
+    try{const saved=JSON.parse(localStorage.getItem(collapseKey)||'[]');if(Array.isArray(saved))collapsedGroups=new Set(saved.filter(key=>typeof key==='string'));}catch(_error){}
+    function workspaceIcon(worktree){
+      const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+      svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('class','workspace-icon');svg.setAttribute('aria-hidden','true');
+      const path=document.createElementNS(svg.namespaceURI,'path');
+      path.setAttribute('d',worktree?'M6 3v12a6 6 0 0 0 6 6M6 9h8a4 4 0 0 0 4-4M3 3h6M15 3h6M9 21h6':'M3 7V5h7l2 3h9v12H3V7Z');
+      path.setAttribute('fill','none');path.setAttribute('stroke','currentColor');path.setAttribute('stroke-width','1.8');path.setAttribute('stroke-linejoin','round');
+      svg.append(path);return svg;
+    }
+    function runButton(run){
+      const button=el('button','run'+(view==='run'&&selected===run.id?' active':''));button.type='button';button.dataset.runId=run.id;button.onclick=()=>choose(run.id);if(view==='run'&&selected===run.id)button.setAttribute('aria-current','page');
+      const top=el('div','topline');top.append(badge(run.status));
+      const titleSpan=el('span','run-title',run.task);titleSpan.title=run.task;
+      button.append(top,titleSpan,el('div','run-meta',date(run.started_at)+' · '+(names[run.leader]||run.leader)+' / '+run.worker_count+' worker'+(run.worker_count===1?'':'s')));
+      return button;
+    }
+    function workspaceGroup(key,name,path,items,filter,worktree=false,branch=''){
+      const group=el('div',worktree?'worktree-group':'project-group');
+      const heading=el('button','workspace-heading'+(worktree?' worktree-heading':''));heading.type='button';heading.title=path;
+      heading.setAttribute('aria-label',[name||'Unknown workspace',worktree?'Worktree':'Project',worktree?(branch||'Branch unavailable'):null,items.length+' run'+(items.length===1?'':'s')].filter(Boolean).join(', '));
+      const label=el('span','workspace-name',name||'Unknown workspace');
+      if(worktree)label.append(el('span','worktree-label','Worktree · '+(branch||'Branch unavailable')));
+      heading.append(el('span','disclosure-icon'),workspaceIcon(worktree),label,el('span','run-count',items.length));
+      const body=el('div',worktree?'worktree-runs':'project-runs');body.id='workspace-group-'+encodeURIComponent(key);
+      heading.setAttribute('aria-controls',body.id);
+      const update=()=>{body.hidden=!filter&&collapsedGroups.has(key);heading.setAttribute('aria-expanded',String(!body.hidden));};update();
+      heading.onclick=()=>{
+        if(body.hidden)collapsedGroups.delete(key);else collapsedGroups.add(key);
+        body.hidden=!body.hidden;heading.setAttribute('aria-expanded',String(!body.hidden));
+        try{localStorage.setItem(collapseKey,JSON.stringify([...collapsedGroups]));}catch(_error){}
+      };
+      group.append(heading,body);return {group,body};
+    }
+    function renderRuns(){
+      const focused=runsEl.contains(document.activeElement)?document.activeElement:null;
+      const focusedGroup=focused?.getAttribute('aria-controls');
+      const focusedRun=focused?.dataset?.runId;
+      runsEl.replaceChildren();
+      const filter=searchEl.value.trim().toLowerCase();
+      const matches=runs.filter(run=>[run.task,run.workspace,run.project,run.worktree,run.branch,run.id].join(' ').toLowerCase().includes(filter));
+      if(!matches.length){runsEl.append(el('div','empty',runs.length?'No matching runs':'No chats yet. Start one above.'));return;}
+      const groups=new Map();for(const run of matches){const project=run.project||run.workspace;if(!groups.has(project))groups.set(project,[]);groups.get(project).push(run);}
+      for(const [project,items] of groups){
+        const parent=workspaceGroup('project:'+project,short(project),project,items,filter);
+        runsEl.append(parent.group);
+        const trees=new Map();
+        for(const run of items){
+          if(!run.worktree){parent.body.append(runButton(run));continue;}
+          if(!trees.has(run.worktree))trees.set(run.worktree,[]);trees.get(run.worktree).push(run);
+        }
+        for(const [tree,treeRuns] of trees){
+          const child=workspaceGroup('worktree:'+tree,short(tree),tree,treeRuns,filter,true,treeRuns[0].branch);
+          for(const run of treeRuns)child.body.append(runButton(run));
+          parent.body.append(child.group);
+        }
+      }
+      if(focusedGroup)document.getElementById(focusedGroup)?.previousElementSibling?.focus({preventScroll:true});
+      else if(focusedRun)[...runsEl.querySelectorAll('.run')].find(button=>button.dataset.runId===focusedRun)?.focus({preventScroll:true});
+    }
+    function field(parent,labelText,node,help){const wrap=el('div');const label=el('label','',labelText);label.htmlFor=node.id||node.querySelector('input,select,textarea')?.id;wrap.append(label,node);if(help)wrap.append(el('p','help',help));parent.append(wrap);return node;}
+    function select(id){const node=el('select','field');node.id=id;return node;}
+    function fillSelect(node,items,value){node.replaceChildren();for(const [key,label,disabled] of items){const option=el('option','',label);option.value=key;option.disabled=!!disabled;node.append(option);}if(value!==undefined&&[...node.options].some(item=>item.value===value&&!item.disabled))node.value=value;}
+    function agentSelect(id){const wrap=el('div','agent-select'),node=select(id),icon=el('img','agent-select-icon'),account=el('div','agent-account');icon.alt='';account.setAttribute('aria-live','polite');wrap.append(icon,node,account);
+      const update=()=>{icon.hidden=!icons[node.value];if(!icon.hidden)icon.src=icons[node.value];const info=options?.agents?.[node.value],identity=info?.account||{};account.replaceChildren();
+        if(!info?.installed){account.textContent='CLI not installed';return;}
+        account.textContent='Signed in';account.title=[identity.email,identity.method,identity.organization].filter(Boolean).join(' · ')||'Authentication available';};node.addEventListener('change',update);return {wrap,node,update};}
+    function modelPicker(id){const wrap=el('div','model-control'),input=el('input','field'),toggle=el('button','model-toggle'),list=el('div','model-options');
+      input.id=id;input.required=true;input.autocomplete='off';input.spellcheck=false;input.setAttribute('role','combobox');input.setAttribute('aria-autocomplete','list');input.setAttribute('aria-controls',id+'-options');input.setAttribute('aria-expanded','false');
+      toggle.type='button';toggle.setAttribute('aria-label','Show models');list.id=id+'-options';list.setAttribute('role','listbox');list.hidden=true;wrap.append(input,toggle,list);
+      let models=[],active=-1,showAll=true;
+      const close=()=>{list.hidden=true;input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant');active=-1;};
+      const choose=item=>{input.value=item[0];close();input.dispatchEvent(new Event('change',{bubbles:true}));input.focus();};
+      const matching=()=>{const query=showAll?'':input.value.trim().toLowerCase();return models.filter(([model,name])=>(model+' '+name).toLowerCase().includes(query));};
+      const render=()=>{list.replaceChildren();const matches=matching();
+        if(active>=matches.length)active=matches.length-1;
+        if(!matches.length){list.append(el('div','model-empty','No matching models. You can enter a model ID.'));input.removeAttribute('aria-activedescendant');return;}
+        matches.forEach((item,index)=>{const option=el('button','model-option'+(index===active?' active':''));option.type='button';option.id=id+'-option-'+index;option.setAttribute('role','option');option.setAttribute('aria-selected',String(index===active));option.tabIndex=-1;option.append(el('strong','',item[0]));if(item[1]!==item[0])option.append(el('small','',item[1]));option.onmousedown=event=>event.preventDefault();option.onclick=()=>choose(item);list.append(option);});
+        if(active>=0){input.setAttribute('aria-activedescendant',id+'-option-'+active);list.children[active]?.scrollIntoView({block:'nearest'});}else input.removeAttribute('aria-activedescendant');};
+      const open=(all=true)=>{showAll=all;list.hidden=false;input.setAttribute('aria-expanded','true');render();};
+      input.addEventListener('focus',()=>{if(list.hidden)open();});input.addEventListener('input',()=>{active=-1;open(false);});
+      input.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();close();return;}if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();if(list.hidden)open();const count=list.querySelectorAll('[role="option"]').length;if(count){active=event.key==='ArrowDown'?(active+1)%count:(active<0?count-1:(active-1+count)%count);render();}}else if(event.key==='Enter'&&!list.hidden){event.preventDefault();const matches=matching();if(active>=0&&matches[active])choose(matches[active]);else{close();input.dispatchEvent(new Event('change',{bubbles:true}));}}});
+      toggle.onmousedown=event=>event.preventDefault();toggle.onclick=()=>{if(list.hidden){input.focus();open();}else close();};wrap.addEventListener('focusout',()=>setTimeout(()=>{if(!wrap.contains(document.activeElement))close();},0));
+      return {wrap,input,setModels:items=>{models=items;active=-1;if(!list.hidden)render();},close};}
+    async function newChat(){
+      view='new';selected=null;latest=null;connected=false;if(live)live.close();live=null;renderRuns();document.getElementById('board').removeAttribute('aria-current');
+      mainEl.replaceChildren();const hero=el('section','hero');hero.append(el('div','eyebrow','New handoff'),el('h1','','Set up a handoff'),el('p','muted','The lead agent plans and reviews. Worker agents run assignments in parallel.'));mainEl.append(hero);
+      const form=el('form','form');form.id='new-form';mainEl.append(form);
+      const task=el('textarea','field');task.id='task';task.required=true;task.maxLength=20000;task.placeholder='Describe what should be done and the expected result';task.addEventListener('input',()=>{task.style.height='88px';task.style.height=Math.max(88,task.scrollHeight)+'px';});field(form,'Task',task);
+
+      const planDocWrap = el('div', 'plan-doc-wrap');
+      const planDocToggleLabel = el('label', 'plan-doc-toggle-row');
+      const planDocCheckbox = el('input');
+      planDocCheckbox.type = 'checkbox';
+      planDocCheckbox.id = 'skip-planning';
+      planDocToggleLabel.append(planDocCheckbox, document.createTextNode('Skip planning (document already ready)'));
+      planDocWrap.append(planDocToggleLabel);
+
+      const planDocSection = el('div', 'plan-doc-section');
+      planDocSection.hidden = true;
+
+      const planModeSelector = el('div', 'plan-doc-mode-selector');
+      let planInputMode = 'path';
+      const pathModeBtn = el('button', 'plan-mode-btn active', 'File path');
+      pathModeBtn.type = 'button';
+      const pasteModeBtn = el('button', 'plan-mode-btn', 'Paste document / JSON');
+      pasteModeBtn.type = 'button';
+      planModeSelector.append(pathModeBtn, pasteModeBtn);
+
+      const planFilePath = el('input', 'field');
+      planFilePath.id = 'plan-file-path';
+      planFilePath.placeholder = 'e.g. tasks/my-plan.md, plan.json, or /path/to/spec.json';
+
+      const planFileTextarea = el('textarea', 'field');
+      planFileTextarea.id = 'plan-content';
+      planFileTextarea.rows = 4;
+      planFileTextarea.placeholder = 'Paste your Markdown plan or JSON containing worker assignments…';
+      planFileTextarea.hidden = true;
+
+      pathModeBtn.onclick = () => {
+        planInputMode = 'path';
+        pathModeBtn.classList.add('active');
+        pasteModeBtn.classList.remove('active');
+        planFilePath.hidden = false;
+        planFileTextarea.hidden = true;
+      };
+      pasteModeBtn.onclick = () => {
+        planInputMode = 'paste';
+        pasteModeBtn.classList.add('active');
+        pathModeBtn.classList.remove('active');
+        planFilePath.hidden = true;
+        planFileTextarea.hidden = false;
+      };
+
+      planDocCheckbox.onchange = () => {
+        planDocSection.hidden = !planDocCheckbox.checked;
+      };
+
+      planDocSection.append(
+        planModeSelector,
+        planFilePath,
+        planFileTextarea,
+        el('p', 'help', 'Bypasses the lead agent’s long research/planning phase and initializes workers directly from this document.')
+      );
+      planDocWrap.append(planDocSection);
+      form.append(planDocWrap);
+
+      const configPanel=el('section','panel');
+      const configHead=el('div','section-head');configHead.append(el('h2','','Configuration'));configPanel.append(configHead);
+
+      const leadHead=el('div','control-group-head');leadHead.append(el('h3','','Lead agent'));configPanel.append(leadHead);
+      const leadRow=el('div','control-row');
+      const leaderChoice=agentSelect('leader'),leader=leaderChoice.node;field(leadRow,'Agent',leaderChoice.wrap);
+      const leadPicker=modelPicker('leader-model'),leaderModel=leadPicker.input;field(leadRow,'Model',leadPicker.wrap);
+      const leaderEffort=select('leader-effort');field(leadRow,'Effort',leaderEffort);
+      configPanel.append(leadRow);
+
+      const workerHead=el('div','worker-section-head');
+      workerHead.append(el('h3','','Workers'));
+      const workerCountWrap=el('div','worker-count-control');
+      const workerCountLabel=el('label','','Parallel workers');workerCountLabel.htmlFor='workers';
+      const workers=select('workers');fillSelect(workers,[[1,'1 worker'],[2,'2 workers'],[3,'3 workers'],[4,'4 workers']],3);
+      workerCountWrap.append(workerCountLabel,workers);
+      workerHead.append(workerCountWrap);
+      configPanel.append(workerHead);
+
+      const workerRow=el('div','control-row');
+      const followerChoice=agentSelect('follower'),follower=followerChoice.node;field(workerRow,'Agent',followerChoice.wrap);
+      const workerPicker=modelPicker('follower-model'),followerModel=workerPicker.input;field(workerRow,'Model',workerPicker.wrap);
+      const followerEffort=select('follower-effort');field(workerRow,'Effort',followerEffort);
+      configPanel.append(workerRow);
+
+      const installed=el('p','installed');
+
+      const advDetails=el('details','advanced-section');
+      const advSummary=el('summary','advanced-summary','Advanced');
+      const advFields=el('div','advanced-fields');
+      const workspace=el('input','field');workspace.id='workspace';workspace.required=true;workspace.placeholder='/absolute/path/to/project';
+      field(advFields,'Workspace directory',workspace,'Run files are saved under this directory in .handoff/runs/.');
+      const suggestions=el('datalist');suggestions.id='workspace-list';advFields.append(suggestions);workspace.setAttribute('list','workspace-list');
+      advFields.append(installed);advDetails.append(advSummary,advFields);
+      configPanel.append(advDetails);
+      const gateDetails=el('details','advanced-section'),gateFields=el('div','advanced-fields');
+      gateDetails.append(el('summary','advanced-summary','Gates and safety'),gateFields);
+      const lines=id=>{const node=el('textarea','field');node.id=id;node.rows=2;node.spellcheck=false;return node;};
+      const check=(id,label)=>{const wrap=el('label','check-row'),box=el('input');box.type='checkbox';box.id=id;wrap.append(box,document.createTextNode(' '+label));gateFields.append(wrap);return box;};
+      const verifyCmds=lines('verify-cmds');field(gateFields,'Verify commands',verifyCmds,'One per line. The supervisor runs them and records each exit code. Empty: detect from project files.');
+      const reviewer=select('reviewer');fillSelect(reviewer,[['','Same as lead'],['codex','Codex'],['agy','Antigravity'],['claude','Claude Code'],['gemini','Gemini CLI']],'');field(gateFields,'Reviewer agent',reviewer);
+      const reviewerModel=el('input','field');reviewerModel.id='reviewer-model';reviewerModel.placeholder='Model ID (needed when the reviewer differs from the lead)';field(gateFields,'Reviewer model',reviewerModel);
+      const repairRounds=select('repair-rounds');fillSelect(repairRounds,[[0,'No repair'],[1,'1 round'],[2,'2 rounds'],[3,'3 rounds']],0);field(gateFields,'Repair rounds',repairRounds,'Failed checks or a change request go back to the worker agent, up to this many times.');
+      const allowPaths=lines('allow-paths');field(gateFields,'Allowed paths',allowPaths,'Globs, one per line. A worker that changes anything else is excluded.');
+      const denyPaths=lines('deny-paths');field(gateFields,'Denied paths',denyPaths,'Globs, one per line, for example .env* (also catches config/.env)');
+      const maxFiles=el('input','field');maxFiles.id='max-changed-files';maxFiles.type='number';maxFiles.min='1';maxFiles.placeholder='No limit';field(gateFields,'Max changed files per worker',maxFiles);
+      const independentReview=check('independent-review','Require a reviewer other than the worker agent');
+      const agySafe=check('agy-safe','Run Antigravity without --dangerously-skip-permissions');
+      const geminiSafe=check('gemini-safe','Run Gemini workers in auto_edit instead of yolo (shell commands denied unless a policy allows them)');
+      const notifyBox=check('notify','Desktop notification per worker and at completion');
+      const gateValues=()=>{const list=node=>node.value.split('\n').map(item=>item.trim()).filter(Boolean);const out={};
+        if(list(verifyCmds).length)out.verify_cmds=list(verifyCmds);
+        if(reviewer.value){out.reviewer=reviewer.value;if(reviewerModel.value.trim())out.reviewer_model=reviewerModel.value.trim();}
+        if(Number(repairRounds.value))out.repair_rounds=Number(repairRounds.value);
+        if(list(allowPaths).length)out.allow_paths=list(allowPaths);
+        if(list(denyPaths).length)out.deny_paths=list(denyPaths);
+        if(maxFiles.value)out.max_changed_files=Number(maxFiles.value);
+        if(independentReview.checked)out.independent_review=true;
+        if(agySafe.checked)out.agy_safe=true;
+        if(geminiSafe.checked)out.gemini_safe=true;
+        if(notifyBox.checked)out.notify=true;
+        return out;};
+      configPanel.append(gateDetails);
+      form.append(configPanel);
+
+      const actions=el('div','form-actions'),submit=el('button','primary','Start handoff'),cancel=el('button','text-button','Cancel'),message=el('div');submit.type='submit';cancel.type='button';cancel.onclick=()=>runs.length?choose(runs[0].id):renderWelcome();actions.append(cancel,submit);form.append(actions,message);
+      try{options=await json('/api/options');}catch(error){message.replaceChildren(el('p','notice',error.message));submit.disabled=true;return;}
+      const agentItems=Object.entries(options.agents).map(([id,info])=>[id,(names[id]||id)+(info.installed?'':' (not installed)'),!info.installed]);
+      installed.textContent=Object.values(options.agents).filter(info=>info.installed).length+' agents available';
+      fillSelect(leader,agentItems);fillSelect(follower,agentItems);leaderChoice.update();followerChoice.update();
+      for(const path of options.workspaces){const option=el('option');option.value=path;suggestions.append(option);}
+      workspace.value=options.workspaces[0]||options.default_workspace||'';
+      async function loadModels(agent,picker,effort,preferred){
+        const requested=agent.value,token=picker.requestToken=(picker.requestToken||0)+1;picker.input.value=preferred||'';picker.setModels([]);fillSelect(effort,[['default','CLI default effort']],'default');
+        try{const data=await json('/api/models?agent='+encodeURIComponent(requested)+'&model='+encodeURIComponent(picker.input.value));if(agent.value!==requested||picker.requestToken!==token)return;
+          picker.setModels(data.models||[]);if(!picker.input.value&&data.models?.length)picker.input.value=data.models[0][0];
+          fillSelect(effort,[['default','CLI default effort'],...(data.efforts||[]).map(level=>[level,level])],'default');
+          if(data.error)message.replaceChildren(el('p','notice',data.error+'; you can enter a model ID.'));
+        }catch(error){message.replaceChildren(el('p','notice',error.message));}
+      }
+      async function useDefaults(){const available=Object.keys(options.agents).filter(agent=>options.agents[agent].installed);
+        leader.value=options.agents.codex?.installed?'codex':available[0]||'';
+        follower.value=options.agents.agy?.installed?'agy':available[0]||'';
+        leaderChoice.update();followerChoice.update();
+        if(!available.length){message.replaceChildren(el('p','notice','Install Codex, Antigravity, or Claude Code to start a handoff.'));submit.disabled=true;return;}
+        await Promise.all([loadModels(leader,leadPicker,leaderEffort,''),loadModels(follower,workerPicker,followerEffort,'')]);
+      }
+      leader.onchange=()=>{leaderChoice.update();loadModels(leader,leadPicker,leaderEffort,'');};
+      follower.onchange=()=>{followerChoice.update();loadModels(follower,workerPicker,followerEffort,'');};
+      leaderModel.onchange=()=>loadModels(leader,leadPicker,leaderEffort,leaderModel.value);
+      followerModel.onchange=()=>loadModels(follower,workerPicker,followerEffort,followerModel.value);
+      await useDefaults();task.focus();
+      form.onsubmit=async event=>{event.preventDefault();message.replaceChildren();submit.disabled=true;submit.textContent='Starting…';
+        const isSkipPlanning = planDocCheckbox.checked;
+        const planDocVal = isSkipPlanning ? (planInputMode === 'path' ? planFilePath.value.trim() : planFileTextarea.value.trim()) : '';
+        if (isSkipPlanning && !planDocVal) {
+          message.replaceChildren(el('p', 'notice', 'Please enter a plan document file path or paste document content.'));
+          submit.disabled = false;
+          submit.textContent = 'Start handoff';
+          return;
+        }
+        const body={task:task.value,workspace:workspace.value,workers:Number(workers.value),leader:leader.value,leader_model:leaderModel.value,leader_effort:leaderEffort.value,follower:follower.value,follower_model:followerModel.value,follower_effort:followerEffort.value,skip_planning:isSkipPlanning,plan_document:planDocVal||undefined,...gateValues()};
+        try{const created=await json('/api/runs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});await refresh();await choose(created.id);}
+        catch(error){message.replaceChildren(el('p','notice',error.message));submit.disabled=false;submit.textContent='Start handoff';}
+      };
+    }
+    function readableActivityRow(event){
+      const row=el('div','entry readable '+(event.kind||''));
+      const head=el('div','readable-head');
+      let title='Activity';
+      let detail=(event.text||'').trim();
+      if(event.kind==='tool'){
+        const t=event.title||'tool';
+        if(t==='run_command'||t==='command_execution'){
+          title=(event.state==='DONE'||event.state==='item.completed')?'Command completed':'Command running';
+          if(/\b(?:cat|sed|head|tail)\s/.test(detail)){
+            const file=detail.match(/[\w./-]+\.(?:md|html|py|json|txt|jsonl)/);
+            detail=file?'Read '+short(file[0]):'Read project file';
+          }else if(/\brg\s/.test(detail))detail='Searched project files';
+          else if(/\b(?:python3?|pytest|node)\s/.test(detail))detail='Ran verification';
+          else detail='';
+        }else if(t==='view_file'){
+          title='Read file';
+          const m=detail.match(/['"](?:AbsolutePath|path)['"]\s*:\s*['"]([^'"]+)['"]/);
+          if(m)detail=m[1];
+        }else if(t==='write_to_file'||t==='file_change'){
+          title='File updated';
+          const m=detail.match(/['"](?:TargetFile|path)['"]\s*:\s*['"]([^'"]+)['"]/);
+          if(m)detail=m[1];
+        }else if(t==='replace_file_content'){
+          title='File edited';
+          const m=detail.match(/['"](?:TargetFile|path)['"]\s*:\s*['"]([^'"]+)['"]/);
+          if(m)detail=m[1];
+        }else{
+          title=t.replace(/_/g,' ');
+          title=title.charAt(0).toUpperCase()+title.slice(1);
+        }
+      }else if(event.kind==='result'){
+        title='Result';
+        if(detail.startsWith('{')){try{const value=JSON.parse(detail);detail=value.summary||value.result?.summary||detail;}catch(_error){}}
+      }else if(event.kind==='error'){
+        title='Error';
+      }else if(event.kind==='text'){
+        title='Agent response';
+        if(detail.startsWith('{')){
+          try{const value=JSON.parse(detail);if(value.workers){title='Assignment plan received';detail=value.workers.length+' worker assignment'+(value.workers.length===1?'':'s');}else if(value.summary){detail=value.summary;}}
+          catch(_error){}
+        }
+      }else if(event.kind==='agent'){
+        title='Subagent activity';
+      }
+      const at=event.at?new Date(typeof event.at==='number'?event.at*1000:event.at):null;
+      if(at&&!Number.isNaN(at.getTime()))row.append(el('div','entry-time',at.toLocaleTimeString()));
+      head.append(el('strong','readable-title',title));
+      if(event.kind==='error'||['FAILED','ERROR','RUNNING','ACTIVE','WAITING'].includes(event.state)){
+        head.append(el('span','state-tag',(event.state||event.kind).replace(/^item\./,'')));
+      }
+      row.append(head);
+      if(detail){
+        const preview=detail.length>300?detail.slice(0,300)+'…':detail;
+        row.append(el('div','readable-text',preview));
+      }
+      return row;
+    }
+    function activityRow(event){
+      const row=el('div','entry raw '+(event.kind||''));
+      if(event.title)row.append(el('strong','',event.title));
+      row.append(el('small','',event.state||event.kind),el('pre','',event.text||''));
+      return row;
+    }
+    function openRetryModal(worker, runData){
+      const existing = document.getElementById('retry-modal-backdrop');
+      if(existing) existing.remove();
+
+      const backdrop = el('div', 'modal-backdrop');
+      backdrop.id = 'retry-modal-backdrop';
+
+      const dialog = el('div', 'modal-dialog');
+      dialog.setAttribute('role', 'dialog');
+      dialog.setAttribute('aria-modal', 'true');
+      dialog.setAttribute('aria-labelledby', 'retry-modal-title');
+
+      const header = el('div', 'modal-header');
+      header.append(el('h3', '', 'Resume / Retry Worker ' + worker.id));
+      const closeBtn = el('button', 'modal-close-btn', '×');
+      closeBtn.type = 'button';
+      closeBtn.setAttribute('aria-label', 'Close dialog');
+      closeBtn.onclick = () => backdrop.remove();
+      header.append(closeBtn);
+
+      const body = el('div', 'modal-body');
+      body.append(el('p', 'modal-worker-title', worker.title || ('Assignment ' + worker.id)));
+
+      const errText = worker.error || worker.result?.error;
+      if(errText){
+        const errBox = el('div', 'modal-error-preview', 'Error: ' + errText);
+        body.append(errBox);
+      }
+
+      body.append(el('p', 'modal-section-label', 'Choose execution mode:'));
+
+      const optionsWrap = el('div', 'retry-options');
+      let mode = 'resume';
+
+      const optResume = el('label', 'retry-option selected');
+      const radioResume = el('input');
+      radioResume.type = 'radio';
+      radioResume.name = 'retry-mode';
+      radioResume.value = 'resume';
+      radioResume.checked = true;
+      const contentResume = el('div', 'retry-option-content');
+      const titleResume = el('span', 'retry-option-title', 'Resume agent session ');
+      titleResume.append(el('span', 'badge-recommended', 'Recommended'));
+      const descResume = el('span', 'retry-option-desc', 'Resumes the existing agent session (using conversation/thread ID) where it left off in its worktree, continuing execution and preserving progress.');
+      contentResume.append(titleResume, descResume);
+      optResume.append(radioResume, contentResume);
+
+      const optWith = el('label', 'retry-option');
+      const radioWith = el('input');
+      radioWith.type = 'radio';
+      radioWith.name = 'retry-mode';
+      radioWith.value = 'with_context';
+      const contentWith = el('div', 'retry-option-content');
+      const titleWith = el('span', 'retry-option-title', 'Restart with context');
+      const descWith = el('span', 'retry-option-desc', 'Starts a new agent turn with previous failure/timeout diagnostics while keeping worktree files.');
+      contentWith.append(titleWith, descWith);
+      optWith.append(radioWith, contentWith);
+
+      const optWithout = el('label', 'retry-option');
+      const radioWithout = el('input');
+      radioWithout.type = 'radio';
+      radioWithout.name = 'retry-mode';
+      radioWithout.value = 'without_context';
+      const contentWithout = el('div', 'retry-option-content');
+      const titleWithout = el('span', 'retry-option-title', 'Restart without context');
+      const descWithout = el('span', 'retry-option-desc', 'Resets the worktree to the clean base commit and runs fresh from the original assignment prompt.');
+      contentWithout.append(titleWithout, descWithout);
+      optWithout.append(radioWithout, contentWithout);
+
+      const updateMode = (newMode) => {
+        mode = newMode;
+        optResume.classList.toggle('selected', mode === 'resume');
+        optWith.classList.toggle('selected', mode === 'with_context');
+        optWithout.classList.toggle('selected', mode === 'without_context');
+        confirmBtn.textContent = (mode === 'resume') ? 'Resume worker' : 'Restart worker';
+      };
+
+      radioResume.onchange = () => updateMode('resume');
+      radioWith.onchange = () => updateMode('with_context');
+      radioWithout.onchange = () => updateMode('without_context');
+
+      optionsWrap.append(optResume, optWith, optWithout);
+      body.append(optionsWrap);
+
+      const footer = el('div', 'modal-footer');
+      const cancelBtn = el('button', 'text-button', 'Cancel');
+      cancelBtn.type = 'button';
+      cancelBtn.onclick = () => backdrop.remove();
+
+      const confirmBtn = el('button', 'primary', 'Resume worker');
+      confirmBtn.type = 'button';
+      confirmBtn.onclick = async () => {
+        confirmBtn.disabled = true;
+        confirmBtn.textContent = (mode === 'resume') ? 'Resuming…' : 'Restarting…';
+        try {
+          const payload = {
+            resume: mode === 'resume',
+            with_context: mode !== 'without_context'
+          };
+          await json('/api/runs/' + encodeURIComponent(runData.id) + '/workers/' + encodeURIComponent(worker.id) + '/retry', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          backdrop.remove();
+          const modeDesc = (mode === 'resume') ? 'session resumed' : (mode === 'with_context' ? 'restart with context' : 'fresh restart');
+          actionOutcome = {
+            type: 'success',
+            text: 'Worker ' + worker.id + ' triggered (' + modeDesc + '). Lead review will automatically re-run upon completion.'
+          };
+          await refreshRun(runData.id);
+        } catch(err) {
+          confirmBtn.disabled = false;
+          confirmBtn.textContent = (mode === 'resume') ? 'Resume worker' : 'Restart worker';
+          alert('Could not execute worker action: ' + err.message);
+        }
+      };
+
+      footer.append(cancelBtn, confirmBtn);
+      dialog.append(header, body, footer);
+      backdrop.append(dialog);
+
+      backdrop.onclick = (e) => {
+        if(e.target === backdrop) backdrop.remove();
+      };
+      dialog.onkeydown = (e) => {
+        if(e.key === 'Escape'){
+          e.preventDefault();
+          backdrop.remove();
+        }
+      };
+
+      document.body.append(backdrop);
+      setTimeout(() => confirmBtn.focus(), 50);
+    }
+    function agentCard({role,title,status,agent,model,effort,stage,detail,meta,isLastWorker,isShadowAttempt,attemptNumber,onRetry}){
+      const card=el('article','agent-card '+role+(isShadowAttempt?' shadow-attempt':'')+(scope===stage&&!isShadowAttempt?' active':''));
+      card.tabIndex=0;
+      const head=el('div','card-head'),titleWrap=el('div');
+      let roleLabel=role==='worker'?'Worker '+stage.split(':')[1]:role==='review'?'Review':'Plan';
+      if(isShadowAttempt && attemptNumber) roleLabel += ' · Attempt ' + attemptNumber;
+      if(role==='worker')titleWrap.append(el('div','role',roleLabel));
+      titleWrap.append(el('h3','',title));
+      head.append(titleWrap,stageStatus(status, detail));
+      const modelLine=el('div','agent-model');
+      modelLine.append(agentChip(agent),el('span','model-id',[model||'Model pending',effort&&effort!=='default'?effort+' effort':null].filter(Boolean).join(' · ')));
+      card.append(head,modelLine);
+      if(detail)card.append(el('p','detail',detail));
+      if(meta)card.append(el('p','meta',meta));
+      if(onRetry && (status==='failed' || status==='timed_out' || /timed\s*out/i.test(detail||'')) && !isShadowAttempt){
+        const retryWrap = el('div','worker-card-actions');
+        const isTimedOut = status==='timed_out' || /timed\s*out/i.test(detail||'');
+        const retryBtn = el('button','retry-trigger-btn', isTimedOut ? 'Resume / Retry worker' : 'Retry / Resume worker');
+        retryBtn.type = 'button';
+        retryBtn.onclick = (e) => {
+          e.stopPropagation();
+          onRetry();
+        };
+        retryWrap.append(retryBtn);
+        card.append(retryWrap);
+      }
+      const selectStage=()=>{scope=stage;runTab='activity';render(latest);document.getElementById('activity')?.scrollIntoView({behavior:'smooth',block:'start'});};
+      card.setAttribute('role','button');card.setAttribute('aria-label','Show activity for '+title);card.setAttribute('aria-pressed',String(scope===stage&&!isShadowAttempt));
+      card.onclick=selectStage;
+      card.onkeydown=(e)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectStage();}};
+      return card;
+    }
+    function parseDiff(diffText){
+      if(!diffText||!diffText.trim())return [];
+      const files=[];const lines=diffText.split('\n');let cur=null;
+      for(let i=0;i<lines.length;i++){
+        const line=lines[i];
+        if(line.startsWith('diff --git ')){
+          const m=line.match(/^diff --git a\/(.+) b\/(.+)$/);
+          const name=m?m[2]:line.slice(11);
+          cur={name,additions:0,deletions:0,lines:[]};
+          files.push(cur);
+        }else if(cur){
+          cur.lines.push(line);
+          if(line.startsWith('+')&&!line.startsWith('+++'))cur.additions++;
+          else if(line.startsWith('-')&&!line.startsWith('---'))cur.deletions++;
+        }
+      }
+      if(!files.length&&lines.length){
+        let a=0,d=0;
+        lines.forEach(l=>{if(l.startsWith('+')&&!l.startsWith('+++'))a++;else if(l.startsWith('-')&&!l.startsWith('---'))d++;});
+        files.push({name:'patch',additions:a,deletions:d,lines});
+      }
+      return files;
+    }
+    async function executeAction(action, payload, loadingText, confirmText){
+      if(confirmText&&!confirm(confirmText))return;
+      const outcomeWrap=document.getElementById('action-outcome');
+      if(outcomeWrap)outcomeWrap.replaceChildren(el('div','empty',loadingText));
+      try{
+        const res=await json('/api/runs/'+encodeURIComponent(selected)+'/'+action,{
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify(payload||{})
+        });
+        let msg='Action completed successfully.';let type='success';
+        if(action==='apply'){
+          if(res.dry_run){
+            if(res.clean){
+              msg='Dry-run succeeded: patch applies cleanly to workspace.';
+            }else{
+              type='warning';
+              msg='Dry-run detected conflicts: '+(res.error||(res.conflicts?.length?'Conflicts in '+res.conflicts.join(', '):'Patch cannot be applied cleanly.'));
+            }
+          }else{
+            if(res.clean){
+              msg='Changes successfully applied to workspace.';
+            }else{
+              type='warning';
+              msg='Changes applied with merge conflicts in: '+(res.conflicts?.join(', ')||'workspace files')+'. Please resolve manually.';
+            }
+          }
+        }else if(action==='discard'){
+          msg='Worktrees and branches removed for this run. Patch file kept.';
+        }else if(action==='cancel'){
+          msg='Cancellation requested for this run.';
+        }
+        actionOutcome={type,text:msg};
+        await refreshRun(selected);
+      }catch(err){
+        actionOutcome={type:'error',text:err.message};
+        if(latest)render(latest);
+      }
+    }
+    async function refreshRun(id){
+      try{
+        const data=await json('/api/runs/'+encodeURIComponent(id));
+        if(id===selected&&view==='run'){
+          render(data);
+          loadDiff(id, diffScope);
+        }
+        const row=runs.find(item=>item.id===id);
+        if(row&&data.state){
+          row.status=data.state.status;
+          row.worker_count=data.state.worker_count;
+          renderRuns();
+        }
+      }catch(_e){
+        if(latest)render(latest);
+      }
+    }
+    async function loadDiff(runId, scopeId){
+      diffLoading=true;diffError=null;diffFiles=[];diffRunId=runId;diffScope=scopeId||'combined';
+      updateDiffPanel();
+      try{
+        const url='/api/runs/'+encodeURIComponent(runId)+'/diff'+(scopeId&&scopeId!=='combined'?'?worker='+encodeURIComponent(scopeId):'');
+        const res=await json(url);
+        diffFiles=parseDiff(res.diff);
+        diffSelectedFile='all';
+      }catch(err){
+        diffError=err.message;
+      }finally{
+        diffLoading=false;
+        updateDiffPanel();
+      }
+    }
+    function renderDiffFiles(viewerWrap){
+      viewerWrap.replaceChildren();
+      const filesToShow=diffSelectedFile==='all'?diffFiles:diffFiles.filter(f=>f.name===diffSelectedFile);
+      const viewer=el('div','diff-viewer');
+      viewer.tabIndex=0;
+      viewer.setAttribute('role','region');
+      viewer.setAttribute('aria-label','Diff contents');
+      for(const file of filesToShow){
+        const fileBox=el('div','diff-file');
+        const fHead=el('div','diff-file-header');
+        fHead.append(el('span','',file.name));
+        fHead.append(el('span','muted','+'+file.additions+' / -'+file.deletions));
+        fileBox.append(fHead);
+        const pre=el('pre','diff-pre');
+        for(const line of file.lines){
+          let lineType='ctx';
+          if(line.startsWith('+')&&!line.startsWith('+++'))lineType='add';
+          else if(line.startsWith('-')&&!line.startsWith('---'))lineType='del';
+          else if(line.startsWith('@@'))lineType='hunk';
+          else if(line.startsWith('diff ')||line.startsWith('index ')||line.startsWith('--- ')||line.startsWith('+++ '))lineType='meta';
+          pre.append(el('div','diff-line diff-'+lineType,line));
+        }
+        fileBox.append(pre);
+        viewer.append(fileBox);
+      }
+      viewerWrap.append(viewer);
+    }
+    function updateDiffViewer(content){
+      const nav=content.querySelector('.diff-file-nav');
+      if(nav){
+        const tabs=nav.querySelectorAll('[role="tab"]');
+        tabs.forEach((tab,idx)=>{
+          const isSelected=idx===0?diffSelectedFile==='all':diffSelectedFile===diffFiles[idx-1]?.name;
+          tab.classList.toggle('active',isSelected);
+          tab.setAttribute('aria-selected',String(isSelected));
+        });
+      }
+      const viewerWrap=content.querySelector('#diff-viewer-wrap');
+      if(viewerWrap)renderDiffFiles(viewerWrap);
+    }
+    function updateDiffPanel(){
+      const panel=document.getElementById('diff-panel');
+      if(!panel||!latest)return;
+      const newPanel=renderDiffSection(latest);
+      panel.replaceWith(newPanel);
+    }
+    function renderDiffSection(data){
+      const panel=el('section','panel diff-panel');
+      panel.id='diff-panel';
+      const head=el('div','section-head');
+      head.append(el('h2','','File changes'));
+      panel.append(head);
+
+      const scopeBar=el('div','diff-scope-bar');
+      const combinedBtn=el('button','diff-scope-btn'+(diffScope==='combined'?' active':''),'Combined patch');
+      combinedBtn.type='button';
+      combinedBtn.onclick=()=>{diffScope='combined';loadDiff(data.id,null);};
+      scopeBar.append(combinedBtn);
+
+      for(const w of (data.workers||[])){
+        const wBtn=el('button','diff-scope-btn'+(diffScope===w.id?' active':''),'Worker '+w.id);
+        wBtn.type='button';
+        wBtn.onclick=()=>{diffScope=w.id;loadDiff(data.id,w.id);};
+        scopeBar.append(wBtn);
+      }
+      panel.append(scopeBar);
+
+      const content=el('div');
+      content.id='diff-panel-content';
+
+      if(diffLoading){
+        content.append(el('div','empty','Loading diff…'));
+      }else if(diffError){
+        content.append(el('div','notice error','Could not load diff: '+diffError));
+      }else if(!diffFiles.length){
+        content.append(el('div','empty','No changes recorded in this patch.'));
+      }else{
+        const nav=el('div','diff-file-nav');
+        nav.setAttribute('role','tablist');
+        nav.setAttribute('aria-label','Changed files');
+
+        const allBtn=el('button','diff-file-btn'+(diffSelectedFile==='all'?' active':''));
+        allBtn.type='button';
+        allBtn.tabIndex=0;
+        allBtn.setAttribute('role','tab');
+        allBtn.setAttribute('aria-selected',String(diffSelectedFile==='all'));
+        allBtn.append(document.createTextNode('All files ('+diffFiles.length+')'));
+        allBtn.onclick=()=>{diffSelectedFile='all';updateDiffViewer(content);};
+        nav.append(allBtn);
+
+        diffFiles.forEach((file)=>{
+          const btn=el('button','diff-file-btn'+(diffSelectedFile===file.name?' active':''));
+          btn.type='button';
+          btn.tabIndex=0;
+          btn.setAttribute('role','tab');
+          btn.setAttribute('aria-selected',String(diffSelectedFile===file.name));
+          btn.append(document.createTextNode(file.name));
+          if(file.additions)btn.append(el('span','diff-stat-add','+'+file.additions));
+          if(file.deletions)btn.append(el('span','diff-stat-del','-'+file.deletions));
+          btn.onclick=()=>{diffSelectedFile=file.name;updateDiffViewer(content);};
+          nav.append(btn);
+        });
+
+        nav.addEventListener('keydown',e=>{
+          const tabs=Array.from(nav.querySelectorAll('[role="tab"]'));
+          const currentIdx=tabs.indexOf(document.activeElement);
+          if(currentIdx===-1)return;
+          let nextIdx=-1;
+          if(e.key==='ArrowRight'||e.key==='ArrowDown'){
+            e.preventDefault();nextIdx=(currentIdx+1)%tabs.length;
+          }else if(e.key==='ArrowLeft'||e.key==='ArrowUp'){
+            e.preventDefault();nextIdx=(currentIdx-1+tabs.length)%tabs.length;
+          }else if(e.key==='Home'){
+            e.preventDefault();nextIdx=0;
+          }else if(e.key==='End'){
+            e.preventDefault();nextIdx=tabs.length-1;
+          }
+          if(nextIdx>=0){
+            tabs[nextIdx].focus();
+            tabs[nextIdx].click();
+          }
+        });
+
+        content.append(nav);
+        const viewerWrap=el('div');
+        viewerWrap.id='diff-viewer-wrap';
+        renderDiffFiles(viewerWrap);
+        content.append(viewerWrap);
+      }
+      panel.append(content);
+      return panel;
+    }
+    function activityStatus(data,stage,isConnected){
+      const state=data.state,terminal=['completed','completed_with_errors','failed','timed_out','cancelled','interrupted'];
+      const worker=data.workers.find(worker=>stage==='worker:'+worker.id);
+      const status=worker?worker.status:stage==='plan'?(data.plan?'completed':state.status==='planning'||state.status==='launching'?'running':'pending'):(data.final?'completed':state.status==='resuming'?'running':'pending');
+      if(terminal.includes(status)){
+        if(status==='timed_out'||(status==='failed'&&/timed\s*out/i.test(worker?.error||worker?.result?.error||'')))return 'Timed out';
+        return status.replaceAll('_',' ').replace(/^./,char=>char.toUpperCase());
+      }
+      if(terminal.includes(state.status))return ['running','planning','launching','resuming'].includes(status)?'Stopped':'Not run';
+      if(['running','planning','launching','resuming','active'].includes(status))return isConnected?'Live':'Reconnecting';
+      return status==='pending'?'Pending':(status||'unknown').replaceAll('_',' ').replace(/^./,char=>char.toUpperCase());
+    }
+    function tokenText(count,{active=false,started=true}={}){
+      if(Number.isFinite(count)&&count>=0)return count<1000?String(count):new Intl.NumberFormat(undefined,{maximumFractionDigits:1}).format(count/1000)+'k';
+      return active?'Pending':started?'Unavailable':'Not run';
+    }
+    function render(data){
+      if(view!=='run'||selected!==data.id)return;const focusedId=mainEl.contains(document.activeElement)?document.activeElement.id:null;latest=data;mainEl.replaceChildren();const state=data.state;
+      const leader=state.leader||'codex',leadModel=state.leader_model||state.coordinator_model,leadEffort=state.leader_effort||state.coordinator_effort;
+      const hero=el('section','hero'),top=el('div','topline');
+      const wsName=el('div','eyebrow',short(state.workspace));wsName.title=state.workspace;
+      top.append(wsName,badge(state.status));
+      const heading=el('h1','task-heading',state.task);
+      const sub=el('p','sub',date(state.started_at)+(state.worker_count?' · '+state.worker_count+' worker'+(state.worker_count===1?'':'s'):'')+' · '+(names[leader]||leader));
+      const fullTask=el('details','task-disclosure');
+      fullTask.append(el('summary','task-disclosure-btn','Show full task'),el('div','task-full-body',state.task));
+      const runDetails=el('details','task-disclosure');runDetails.append(el('summary','task-disclosure-btn','Run details'),el('p','sub','Run ID: '+data.id+' · Workspace: '+state.workspace));
+      hero.append(top,heading,sub,fullTask,runDetails);
+
+      const activeStatuses=['launching','planning','delegated','preparing','workers_running','merging','resuming'];
+      const isActive=activeStatuses.includes(state.status);
+      const changes=state.changes||{};
+      const canApply=!isActive&&changes.state==='pending_apply';
+      const canDiscard=!isActive&&(changes.state==='pending_apply'||(state.isolation&&!changes.worktrees_removed));
+      const canCancel=isActive;
+
+      const actionsBar=el('div','run-actions');
+      actionsBar.setAttribute('role','toolbar');
+      actionsBar.setAttribute('aria-label','Run actions');
+
+      if(canCancel){
+        const cancelBtn=el('button','secondary danger-btn','Cancel Run');
+        cancelBtn.type='button';
+        cancelBtn.onclick=()=>executeAction('cancel',{},'Cancelling run…','Are you sure you want to cancel this active run?');
+        actionsBar.append(cancelBtn);
+      }
+      if(canApply){
+        const applyBtn=el('button','primary','Apply Changes');
+        applyBtn.type='button';
+        applyBtn.onclick=()=>executeAction('apply',{dry_run:false,keep:false},'Applying changes to workspace…');
+        const dryRunBtn=el('button','secondary','Dry-Run');
+        dryRunBtn.type='button';
+        dryRunBtn.onclick=()=>executeAction('apply',{dry_run:true,keep:false},'Testing patch with dry-run…');
+        actionsBar.append(applyBtn,dryRunBtn);
+      }
+      if(canDiscard){
+        const discardBtn=el('button','secondary danger-btn','Discard');
+        discardBtn.type='button';
+        discardBtn.onclick=()=>executeAction('discard',{},'Discarding worktrees…','Are you sure you want to remove worktrees and discard this run’s changes?');
+        actionsBar.append(discardBtn);
+      }
+      if(changes.state==='applied'){
+        actionsBar.append(el('span','pill completed','Changes applied'));
+      }else if(changes.state==='needs_resolution'){
+        actionsBar.append(el('span','pill failed','Merge conflicts staged'));
+      }else if(changes.state==='discarded'){
+        actionsBar.append(el('span','pill','Changes discarded'));
+      }
+
+      if(actionsBar.children.length>0)hero.append(actionsBar);
+
+      const outcomeWrap=el('div','action-outcome');
+      outcomeWrap.id='action-outcome';
+      if(actionOutcome){
+        outcomeWrap.append(el('div','notice '+actionOutcome.type,actionOutcome.text));
+      }
+      hero.append(outcomeWrap);
+      if(data.lane==='needs_you'&&data.lane_reason)hero.append(el('div','notice warning lane-notice','Needs you: '+data.lane_reason));
+      mainEl.append(hero);
+
+      const tabs=el('div','run-tabs');tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','Run views');
+      const panels={};
+      for(const [key,label] of [['summary','Overview'],['activity','Activity'],['changes','Changes']]){
+        const button=el('button','run-tab',label);button.type='button';button.id='tab-'+key;button.setAttribute('role','tab');button.setAttribute('aria-controls','panel-'+key);button.dataset.tab=key;
+        const panel=el('div','tab-panel');panel.id='panel-'+key;panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby',button.id);panel.tabIndex=0;panels[key]=panel;
+        button.onclick=()=>{runTab=key;updateRunTabs();};tabs.append(button);
+      }
+      function updateRunTabs(){
+        for(const button of tabs.children){const active=button.dataset.tab===runTab;button.setAttribute('aria-selected',String(active));button.tabIndex=active?0:-1;panels[button.dataset.tab].hidden=!active;}
+        refreshActivitySplit();
+      }
+      tabs.addEventListener('keydown',event=>{
+        const buttons=[...tabs.children],index=buttons.indexOf(document.activeElement);let next;
+        if(event.key==='ArrowRight')next=(index+1)%buttons.length;
+        else if(event.key==='ArrowLeft')next=(index+buttons.length-1)%buttons.length;
+        else if(event.key==='Home')next=0;else if(event.key==='End')next=buttons.length-1;else return;
+        event.preventDefault();buttons[next].click();buttons[next].focus();
+      });
+      updateRunTabs();mainEl.append(tabs,...Object.values(panels));
+      const layout=el('div','activity-layout');panels.activity.append(layout);
+      const sequence=el('section','panel');const seqHead=el('div','section-head');seqHead.append(el('h2','','Agent workflow'),el('span','eyebrow',data.workers.length+' worker'+(data.workers.length===1?'':'s')));sequence.append(seqHead);
+      const leaderTokens=stage=>tokenText(stage==='plan'&&state.plan_skipped?(data.leader_usage?.[stage]?.total_tokens??0):data.leader_usage?.[stage]?.total_tokens,{active:isActive&&activityStatus(data,stage,true)!=='Completed',started:data.leader_usage?.[stage]?.started||Boolean(stage==='plan'?data.plan:data.final)});
+      const planStatus=data.plan?'completed':state.status==='planning'?'planning':state.status==='launching'?'launching':'pending';
+      const planTitle=state.plan_skipped?'Plan from document':'Research and plan';
+      const planDetail=state.plan_skipped?'Plan loaded from document (skipped long planning)':data.plan?'':'Session starting';
+      const flow=el('div','sequence');flow.append(agentCard({role:'lead',title:planTitle,status:planStatus,agent:leader,model:leadModel,effort:leadEffort,stage:'plan',detail:planDetail,meta:leaderTokens('plan')+' tokens'}));
+      if(data.workers.length){
+        flow.append(el('div','connector'));
+        const branch=el('div','branch');
+        data.workers.forEach((worker,index)=>{
+          const isLast=index===data.workers.length-1;
+          const result=worker.result||{};
+          const tokens=tokenText(worker.token_count,{active:isActive&&['pending','running'].includes(worker.status),started:worker.status!=='pending'});
+
+          if(Array.isArray(worker.attempts)){
+            worker.attempts.forEach((attempt)=>{
+              branch.append(agentCard({
+                role:'worker',
+                title:(worker.title||'Assignment '+worker.id)+' (Attempt '+attempt.attempt+')',
+                status:attempt.status||'failed',
+                agent:worker.agent,
+                model:worker.model,
+                effort:worker.effort,
+                stage:'worker:'+worker.id,
+                detail:readableResult(attempt.error||attempt.result?.error||(attempt.status==='timed_out'?'Timed out':'Failed')),
+                meta:[attempt.with_context?'Retried with context':'Retried without context',attempt.finished_at?new Date(attempt.finished_at*1000).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}):null].filter(Boolean).join(' · '),
+                isLastWorker:false,
+                isShadowAttempt:true,
+                attemptNumber:attempt.attempt
+              }));
+            });
+          }
+
+          branch.append(agentCard({
+            role:'worker',
+            title:worker.title||'Assignment '+worker.id,
+            status:worker.status,
+            agent:worker.agent,
+            model:worker.model,
+            effort:worker.effort,
+            stage:'worker:'+worker.id,
+            detail:readableResult(result.error||result.result?.summary||worker.criterion||'Waiting for assignment'),
+            meta:[Array.isArray(result.files_changed)?result.files_changed.length+' file'+(result.files_changed.length===1?'':'s'):null,result.verification_result?'verify '+(result.verification_result.passed?'ok':'failed, exit '+result.verification_result.exit_code):null,result.repair_rounds?'repaired ×'+result.repair_rounds:null,tokens+' tokens',Number.isFinite(worker.cost_usd)?'$'+worker.cost_usd.toFixed(2):null,result.finished_at?new Date(result.finished_at*1000).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}):null].filter(Boolean).join(' · '),
+            isLastWorker:isLast,
+            isShadowAttempt:false,
+            onRetry:['failed', 'timed_out'].includes(worker.status)||/timed\s*out/i.test(result.error||worker.error||'')?()=>openRetryModal(worker,data):null
+          }));
+        });
+        flow.append(branch);
+        flow.append(el('div','connector'));
+      }else if(state.worker_count){
+        flow.append(el('div','connector'),el('p','empty',state.worker_count+' worker assignments will appear after planning.'),el('div','connector'));
+      }else{
+        flow.append(el('div','connector'));
+      }
+      flow.append(agentCard({role:'review',title:'Review and synthesis',status:data.final?'completed':state.status==='resuming'?'resuming':'pending',agent:leader,model:leadModel,effort:leadEffort,stage:'resume',detail:data.final?'':'One review after all workers finish',meta:leaderTokens('resume')+' tokens'}));
+      sequence.id='agent-workflow';sequence.append(flow);layout.append(sequence,activitySplitterFor(layout));
+
+      const summary=el('section','panel');const sumHead=el('div','section-head');sumHead.append(el('h2','','Run summary'));summary.append(sumHead);
+      const completed=data.workers.filter(worker=>worker.status==='completed').length;
+      const timedOut=data.workers.filter(worker=>worker.status==='timed_out'||/timed\s*out/i.test(worker.error||worker.result?.error||'')).length;
+      const failed=data.workers.filter(worker=>['failed','error'].includes(worker.status)&&!/timed\s*out/i.test(worker.error||worker.result?.error||'')).length;
+      const reportedTokens=data.workers.map(worker=>worker.token_count).filter(Number.isFinite);
+      const tokens=reportedTokens.length?reportedTokens.reduce((total,count)=>total+count,0):null;
+      const workerTokens=tokenText(tokens,{active:isActive,started:data.workers.some(worker=>worker.status!=='pending')})+(reportedTokens.length&&data.workers.some(worker=>worker.status!=='pending'&&!Number.isFinite(worker.token_count))?' (partial)':'');
+      const elapsed=(state.completed_at||Date.now()/1000)-state.started_at;
+      const metrics=el('div','summary-metrics');
+      const summaryItems = [[String(completed),'workers completed']];
+      if(timedOut>0)summaryItems.push([String(timedOut),'timed out']);
+      if(failed>0||timedOut===0)summaryItems.push([String(failed),'failed']);
+      summaryItems.push([workerTokens,'worker tokens'],[leaderTokens('plan'),'leader planning tokens'],[leaderTokens('resume'),'leader review tokens']);
+      if(data.leader_usage?.repair?.started)summaryItems.push([tokenText(data.leader_usage.repair.total_tokens),'repair agent tokens']);
+      summaryItems.push([Number.isFinite(elapsed)&&elapsed>=0?Math.round(elapsed/60)+'m '+Math.round(elapsed%60)+'s':'Pending','duration']);
+      for(const [value,label] of summaryItems){
+        const metric=el('div','summary-metric');metric.append(el('strong','',value),el('span','',label));metrics.append(metric);
+      }
+      summary.append(metrics);
+      let parsed=null;
+      try{parsed=JSON.parse(data.final);}catch(_error){}
+      const resultText=parsed?.result?.summary||parsed?.summary||(data.final&&!parsed?data.final.split(/\n\s*\n/)[0].replace(/^#+\s*/, '').replace(/\*\*/g,''):'');
+      const resultGroup=el('div','summary-group');resultGroup.append(el('h3','','Result'),el('p','sub',state.error||resultText||(!data.final?'The lead agent’s final review will appear here.':'The lead review is complete.')));summary.append(resultGroup);
+      const changed=Array.isArray(parsed?.changed_files)?parsed.changed_files:[];
+      if(!changed.length&&data.final&&!parsed){for(const match of data.final.matchAll(/\[([^\]]+\.(?:html|py|md|js|css))\]\([^)]+\)/g))if(!changed.includes(match[1]))changed.push(match[1]);}
+      if(changed.length){const group=el('div','summary-group');group.append(el('h3','','Changed'));const list=el('ul');for(const file of changed)list.append(el('li','sub',file));group.append(list);summary.append(group);}
+      const reviewText=parsed?.review||parsed?.review_summary;
+      if(reviewText){const group=el('div','summary-group');group.append(el('h3','','Review'),el('p','sub',String(reviewText)));summary.append(group);}
+      const details=el('details','raw-disclosure');details.append(el('summary','','Run details'));
+      const table=el('table','summary-table');const thead=el('thead'),trHead=el('tr');trHead.append(el('th','','Agent'),el('th','','Model'),el('th','','Effort'));thead.append(trHead);table.append(thead);const tbody=el('tbody');
+      for(const [name,model,effort] of [['Lead',leadModel,leadEffort],...data.workers.map(worker=>['Worker '+worker.id,worker.model,worker.effort])]){const row=el('tr');row.append(el('td','',name),el('td','',model||'Pending'),el('td','',effort||'Default'));tbody.append(row);}
+      table.append(tbody);details.append(table);
+      const rawDataString=data.final||(data.aggregate?JSON.stringify(data.aggregate,null,2):'');
+      if(rawDataString){const raw=el('details','raw-disclosure'),copyBtn=el('button','secondary','Copy raw output');copyBtn.type='button';copyBtn.onclick=async()=>{try{await navigator.clipboard.writeText(rawDataString);copyBtn.textContent='Copied';}catch(_error){copyBtn.textContent='Could not copy';}};const actions=el('div','raw-actions');actions.append(copyBtn);raw.append(el('summary','','Raw output'),actions,el('pre','raw-pre',rawDataString));details.append(raw);}
+      summary.append(details);
+      const gatesPanel=el('section','panel');const gatesHead=el('div','section-head');gatesHead.append(el('h2','','Gates'),el('span','eyebrow','Measured by the supervisor'));gatesPanel.append(gatesHead,renderGates(data));
+      panels.summary.append(gatesPanel,summary);
+
+      const diffSection=renderDiffSection(data);
+      panels.changes.append(diffSection);
+
+      if(diffRunId!==data.id){
+        diffRunId=data.id;
+        diffScope='combined';
+        diffFiles=[];
+        diffSelectedFile='all';
+        loadDiff(data.id,null);
+      }
+
+      const activity=el('section','panel activity');activity.id='activity';
+      const activityHead=el('div','section-head'),selectedWorker=data.workers.find(worker=>scope==='worker:'+worker.id);
+      const agentStatus=activityStatus(data,scope,connected);
+      const activityTitle=el('div','activity-title');activityTitle.append(el('h2','','Activity log'),el('span','live'+(agentStatus==='Live'?' connected':''),agentStatus));activityHead.append(activityTitle);
+      const actControls=el('div','activity-controls');
+      const mode=el('div','mode-control');
+      for(const [label,isRaw] of [['Readable',false],['Raw events',true]]){const button=el('button','raw-toggle-btn'+(rawActivity===isRaw?' selected':''),label);button.type='button';button.id=isRaw?'activity-raw':'activity-readable';button.setAttribute('aria-pressed',String(rawActivity===isRaw));button.onclick=()=>{rawActivity=isRaw;render(latest);};mode.append(button);}
+      actControls.append(mode);
+      activityHead.append(actControls);
+
+      const scopeName=scope==='plan'?'Research and plan':scope==='resume'?'Review and synthesis':selectedWorker?'Worker '+selectedWorker.id+' · '+selectedWorker.title:'Research and plan';
+      const picker=el('div','stage-picker'),pickerLabel=el('label','','Agent'),stageSelect=el('select','field');stageSelect.id='activity-agent';pickerLabel.htmlFor=stageSelect.id;
+      for(const [value,label] of [['plan','Research and plan'],...data.workers.map(worker=>['worker:'+worker.id,'Worker '+worker.id+' · '+(worker.title||'Assignment')]),['resume','Review and synthesis']]){const option=el('option','',label);option.value=value;stageSelect.append(option);}
+      stageSelect.value=scope;stageSelect.onchange=()=>{scope=stageSelect.value;render(latest);document.getElementById('activity-agent')?.focus({preventScroll:true});};picker.append(pickerLabel,stageSelect);
+      activity.append(activityHead,picker,el('p','sub',scopeName+' · '+(scope.startsWith('worker:')?modelText(selectedWorker?.agent,selectedWorker?.model,selectedWorker?.effort):modelText(leader,leadModel,leadEffort))));
+      const feed=el('div','feed');feed.style.marginTop='13px';const rows=data.activity.filter(event=>event.stage===scope&&(rawActivity||!['STARTED','ACTIVE','item.started'].includes(event.state)));
+      if(rows.length){for(const event of [...rows].reverse())feed.append(rawActivity?activityRow(event):readableActivityRow(event));}
+      else feed.append(el('div','empty','No activity recorded for this agent yet.'));
+      activity.append(feed);layout.append(activity);mainEl.append(el('p','path',data.path));
+      refreshActivitySplit();
+      feed.scrollTop=0;
+      if(focusedId)document.getElementById(focusedId)?.focus({preventScroll:true});
+    }
+    async function choose(id){
+      document.getElementById('board').removeAttribute('aria-current');
+      view='run';selected=id;scope='plan';runTab='summary';connected=false;actionOutcome=null;diffScope='combined';diffFiles=[];diffSelectedFile='all';diffRunId=id;if(live)live.close();live=null;renderRuns();mainEl.replaceChildren(el('div','empty','Loading chat…'));
+      try{const data=await json('/api/runs/'+encodeURIComponent(id));if(id!==selected||view!=='run')return;render(data);loadDiff(id,null);}
+      catch(error){mainEl.replaceChildren(el('div','notice',error.message));return;}
+      live=new EventSource('/api/runs/'+encodeURIComponent(id)+'/stream');
+      live.addEventListener('open',()=>{if(id===selected){connected=true;if(latest)render(latest);}});
+      live.addEventListener('snapshot',event=>{if(id!==selected||view!=='run')return;const data=JSON.parse(event.data);render(data);const row=runs.find(item=>item.id===id);if(row){row.status=data.state.status;row.worker_count=data.state.worker_count;renderRuns();}});
+      live.addEventListener('error',()=>{if(id===selected){connected=false;if(latest)render(latest);}});
+    }
+    const laneNames=[['needs_you','Needs you'],['working','Working'],['done','Done']];
+    const verdictText=verdict=>({approve:'Approved',request_changes:'Changes requested',unknown:'Free-text review'})[verdict]||(verdict||'Pending');
+    function boardCard(run){
+      const card=el('button','board-card');card.type='button';card.onclick=()=>choose(run.id);
+      const top=el('div','topline');top.append(badge(run.status),el('span','run-meta',short(run.project||run.workspace)));
+      const title=el('span','run-title',run.task);title.title=run.task;
+      card.append(top,title);
+      if(run.lane_reason)card.append(el('p','reason',run.lane_reason));
+      const workers=run.workers||[],ok=workers.filter(worker=>worker.status==='completed').length;
+      const meta=[date(run.started_at),workers.length?ok+'/'+workers.length+' workers ok':null,run.review_verdict?verdictText(run.review_verdict):null,run.shortstat||null].filter(Boolean).join(' · ');
+      card.append(el('div','run-meta',meta));
+      return card;
+    }
+    function renderBoard(){
+      view='board';selected=null;if(live)live.close();live=null;renderRuns();
+      const boardBtn=document.getElementById('board');boardBtn.setAttribute('aria-current','page');
+      const filter=searchEl.value.trim().toLowerCase();
+      const matches=runs.filter(run=>[run.task,run.workspace,run.project,run.id].join(' ').toLowerCase().includes(filter));
+      const wrap=el('section','board'),head=el('div','board-head');
+      const waiting=matches.filter(run=>run.lane==='needs_you').length;
+      head.append(el('h1','','Board'),el('span','sub',waiting?waiting+' run'+(waiting===1?' needs':'s need')+' you':'Nothing needs you'));
+      const lanes=el('div','board-lanes');
+      for(const [key,label] of laneNames){
+        const items=matches.filter(run=>(run.lane||'done')===key),lane=el('section','lane '+key);lane.setAttribute('aria-label',label);
+        const laneHead=el('div','lane-head');laneHead.append(el('span','lane-dot'),el('span','',label),el('span','run-count',items.length));lane.append(laneHead);
+        const shown=key==='done'?items.slice(0,15):items;
+        if(!shown.length)lane.append(el('div','empty',key==='needs_you'?'Nothing to review.':key==='working'?'No active runs.':'No finished runs.'));
+        for(const run of shown)lane.append(boardCard(run));
+        if(items.length>shown.length)lane.append(el('div','empty',(items.length-shown.length)+' older runs in the sidebar'));
+        lanes.append(lane);
+      }
+      wrap.append(head,lanes);mainEl.replaceChildren(wrap);
+    }
+    function renderGates(data){
+      const summary=data.summary||{},wrap=el('div'),gates=el('div','gates');
+      const gate=(title,value,tone,body)=>{const box=el('section','gate');box.append(el('h3','',title),el('strong',tone||'',value));if(body)box.append(body);gates.append(box);};
+      const verify=summary.verify;
+      if(verify){const list=el('ul');for(const item of verify.commands||[])list.append(el('li','sub',(item.command||'command')+' → exit '+item.exit_code));gate('Verification',verify.passed?'Passed':'Failed',verify.passed?'ok':'bad',list);}
+      else gate('Verification',summary.status&&!['launching','planning','delegated','preparing','workers_running','merging','resuming'].includes(summary.status)?'No suite run':'Pending','',null);
+      const review=summary.review;
+      if(review){const body=el('div');if(review.reviewer)body.append(el('p','sub','Reviewer: '+(names[review.reviewer]||review.reviewer)));if(review.required_changes)body.append(el('p','sub',review.required_changes+' required change'+(review.required_changes===1?'':'s')));gate('Review',verdictText(review.verdict),review.verdict==='approve'?'ok':review.verdict==='request_changes'?'warn':'',body);}
+      else gate('Review','Pending','',null);
+      const changes=summary.changes||{};const changeBody=el('div');
+      if(changes.shortstat)changeBody.append(el('p','sub',changes.shortstat));
+      for(const [key,label] of [['merged','Merged'],['conflicts','Conflicts'],['excluded_failed_workers','Excluded'],['scope_excluded_workers','Outside scope']])if(changes[key]?.length)changeBody.append(el('p','sub',label+': '+changes[key].join(', ')));
+      gate('Changes',(changes.state||'none').replaceAll('_',' '),changes.state==='needs_resolution'?'bad':changes.state==='pending_apply'?'warn':'',changeBody);
+      if(summary.repair)gate('Repair',(summary.repair.rounds_used||0)+' of '+(summary.repair.max_rounds||0)+' rounds','',summary.repair.last_reason?el('p','sub',summary.repair.last_reason):null);
+      const cost=reportedCost(data);if(cost!==null)gate('Reported cost','$'+cost.toFixed(2),'',el('p','sub','Only CLIs that report cost are counted'));
+      wrap.append(gates);
+      if(summary.patch){const patch=el('p','sub');patch.append(document.createTextNode('Patch: '),el('code','',summary.patch));wrap.append(patch);}
+      if(summary.next?.length){const next=el('div','next-commands');next.append(el('h3','eyebrow','Next'));for(const cmd of summary.next)next.append(el('code','',cmd));wrap.append(next);}
+      return wrap;
+    }
+    function reportedCost(data){
+      const values=[data.leader_usage?.plan?.cost_usd,data.leader_usage?.resume?.cost_usd,data.leader_usage?.repair?.cost_usd,...(data.workers||[]).map(worker=>worker.cost_usd)].filter(value=>Number.isFinite(value));
+      return values.length?values.reduce((total,value)=>total+value,0):null;
+    }
+    function renderWelcome(){view='welcome';selected=null;if(live)live.close();live=null;renderRuns();mainEl.replaceChildren(el('section','hero'));mainEl.firstChild.append(el('h1','','No chats yet'),el('p','muted','Start a handoff to plan work, run parallel agents, and follow their activity here.'));const start=el('button','primary','New chat');start.onclick=newChat;mainEl.append(start);}
+    async function refresh(){try{runs=await json('/api/runs');renderRuns();if(view==='board'){if(runs.length)renderBoard();else renderWelcome();}else if(!selected&&view==='run'){if(runs.length)choose(runs[0].id);else renderWelcome();}}catch(error){runsEl.replaceChildren(el('div','notice',error.message));}}
+    document.getElementById('new').onclick=newChat;document.getElementById('board').onclick=renderBoard;searchEl.oninput=()=>{renderRuns();if(view==='board')renderBoard();};refresh();setInterval(refresh,5000);
+    const themeButtons=document.querySelectorAll('.theme-btn');
+    function applyTheme(pref){
+      const isDark=pref==='dark'||(pref!=='light'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.setAttribute('data-theme',isDark?'dark':'light');
+      if(pref==='dark'||pref==='light'){
+        localStorage.setItem('handoff-theme',pref);
+        document.documentElement.setAttribute('data-theme-pref',pref);
+      }else{
+        localStorage.removeItem('handoff-theme');
+        document.documentElement.setAttribute('data-theme-pref','system');
+      }
+      updateThemeUI();
+    }
+    function updateThemeUI(){
+      const pref=localStorage.getItem('handoff-theme')||'system';
+      themeButtons.forEach(btn=>{
+        const isCurrent=btn.dataset.setTheme===pref;
+        btn.classList.toggle('active',isCurrent);
+        btn.setAttribute('aria-checked',String(isCurrent));
+        btn.tabIndex=isCurrent?0:-1;
+      });
+    }
+    themeButtons.forEach(btn=>{
+      btn.onclick=()=>applyTheme(btn.dataset.setTheme);
+    });
+    const themeGroup=document.querySelector('.theme-toggle-group');
+    if(themeGroup){
+      themeGroup.addEventListener('keydown',e=>{
+        const btns=Array.from(themeButtons);
+        const idx=btns.indexOf(document.activeElement);
+        if(idx===-1)return;
+        let next=-1;
+        if(e.key==='ArrowRight'||e.key==='ArrowDown')next=(idx+1)%btns.length;
+        else if(e.key==='ArrowLeft'||e.key==='ArrowUp')next=(idx-1+btns.length)%btns.length;
+        if(next>=0){
+          e.preventDefault();
+          btns[next].focus();
+          btns[next].click();
+        }
+      });
+    }
+    if(window.matchMedia){
+      window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{
+        const pref=localStorage.getItem('handoff-theme');
+        if(!pref||pref==='system')applyTheme('system');
+      });
+    }
+    updateThemeUI();
+  </script>
+</body>
+</html>

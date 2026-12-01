@@ -1,0 +1,6 @@
+interface:
+  display_name: "Handoff Multi-Agent Orchestrator"
+  short_description: "Orchestrate Codex, Antigravity, and Claude CLI agents with parallel worktrees"
+  default_prompt: "Use the handoff CLI tool to coordinate parallel worker agents in isolated worktrees for this task."
+policy:
+  allow_implicit_invocation: false

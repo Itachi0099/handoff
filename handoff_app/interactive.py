@@ -1,12 +1,13 @@
 """Optional Gum wizard for starting a handoff from a terminal."""
 
+from pathlib import Path
 import shutil
 import subprocess
 
-import agent_cli
+from . import agent_cli
 
 
-NAMES = {"codex": "Codex", "agy": "Antigravity", "claude": "Claude Code"}
+NAMES = {"codex": "Codex", "agy": "Antigravity", "claude": "Claude Code", "gemini": "Gemini CLI"}
 
 
 class Cancelled(Exception):
@@ -16,6 +17,17 @@ class Cancelled(Exception):
 class Picker:
     def __init__(self):
         self.gum = shutil.which("gum")
+        self.selections = []
+
+    def header(self, title):
+        if not self.selections:
+            return title
+        return title + "\n" + "\n".join(f"✓ {label}: {value}"
+                                         for label, value in self.selections)
+
+    def record(self, label, value):
+        self.selections.append((label, value))
+        print(f"  ✓ {label}: {value}", flush=True)
 
     def choose(self, title, options, default=None):
         if not options:
@@ -23,9 +35,11 @@ class Picker:
         ordered = sorted(options, key=lambda item: item[0] != default)
         labels = [label for _, label in ordered]
         if self.gum:
-            result = subprocess.run([self.gum, "choose", "--header", title,
-                                     "--height", str(min(len(labels) + 2, 16)), *labels],
-                                    text=True, capture_output=True)
+            height = min(len(labels) + 2, 16,
+                         max(3, shutil.get_terminal_size().lines - len(self.selections) - 4))
+            result = subprocess.run([self.gum, "choose", "--header", self.header(title),
+                                     "--height", str(height), *labels],
+                                    text=True, stdout=subprocess.PIPE)
             if result.returncode:
                 raise Cancelled()
             selected = result.stdout.strip()
@@ -33,7 +47,7 @@ class Picker:
                 if label == selected:
                     return value
             raise Cancelled()
-        print("\n" + title)
+        print("\n" + self.header(title))
         for index, (_, label) in enumerate(ordered, 1):
             print(f"  {index}. {label}")
         while True:
@@ -48,15 +62,15 @@ class Picker:
 
     def text(self, title, default=""):
         if self.gum:
-            args = [self.gum, "input", "--header", title, "--char-limit", "0"]
+            args = [self.gum, "input", "--header", self.header(title), "--char-limit", "0"]
             if default:
                 args += ["--value", default]
-            result = subprocess.run(args, text=True, capture_output=True)
+            result = subprocess.run(args, text=True, stdout=subprocess.PIPE)
             if result.returncode:
                 raise Cancelled()
             return result.stdout.strip()
         suffix = f" [{default}]" if default else ""
-        answer = input(f"{title}{suffix}: ").strip()
+        answer = input(f"{self.header(title)}{suffix}: ").strip()
         return answer or default
 
     def confirm(self, title):
@@ -92,7 +106,8 @@ def select_effort(picker, role, agent, model, default):
     return picker.choose(role + " reasoning effort", options, default or "default")
 
 
-def setup(environments, workspace):
+def setup(workspace=None):
+    workspace = Path(workspace or Path.cwd().resolve())
     picker = Picker()
     print(f"\nHandoff setup  ·  {workspace}")
     print("Lead agent plans and reviews; worker agents run assignments in parallel.\n")
@@ -103,37 +118,36 @@ def setup(environments, workspace):
         if executable:
             installed.append(agent)
     if not installed:
-        raise ValueError("Install at least one of codex, agy, or claude to start a handoff")
+        raise ValueError("Install at least one of codex, agy, claude, or gemini to start a handoff")
 
-    environment = picker.choose("Environment", [(name, name) for name in environments], "testing")
-    profile = environments[environment]
-    lead_default = profile.get("leader", "codex")
-    worker_default = profile.get("follower", "agy")
+    lead_default = "codex" if "codex" in installed else None
+    worker_default = "agy" if "agy" in installed else None
     agent_options = [(agent, NAMES[agent]) for agent in installed]
-    leader = picker.choose("Lead agent · plans and reviews", agent_options,
-                           lead_default if lead_default in installed else None)
-    leader_model = select_model(picker, "Lead agent", leader,
-                                profile.get("leader_model") if leader == lead_default else None)
-    leader_effort = select_effort(picker, "Lead agent", leader, leader_model,
-                                  profile.get("leader_effort") if leader == lead_default else None)
-    follower = picker.choose("Worker agent · runs assignments", agent_options,
-                             worker_default if worker_default in installed else None)
-    follower_model = select_model(picker, "Worker agent", follower,
-                                  profile.get("follower_model") if follower == worker_default else None)
-    follower_effort = select_effort(picker, "Worker agent", follower, follower_model,
-                                    profile.get("follower_effort") if follower == worker_default else None)
+    leader = picker.choose("Lead agent · plans and reviews", agent_options, lead_default)
+    picker.record("Lead agent", NAMES[leader])
+    leader_model = select_model(picker, "Lead agent", leader, None)
+    picker.record("Lead model", leader_model)
+    leader_effort = select_effort(picker, "Lead agent", leader, leader_model, None)
+    picker.record("Lead effort", leader_effort)
+    follower = picker.choose("Worker agent · runs assignments", agent_options, worker_default)
+    picker.record("Worker agent", NAMES[follower])
+    follower_model = select_model(picker, "Worker agent", follower, None)
+    picker.record("Worker model", follower_model)
+    follower_effort = select_effort(picker, "Worker agent", follower, follower_model, None)
+    picker.record("Worker effort", follower_effort)
     count = picker.choose("Parallel workers", [(n, f"{n} worker" + ("s" if n > 1 else ""))
                                                 for n in range(1, 5)], 2)
+    picker.record("Parallel workers", count)
     task = picker.text("Task for this workspace")
     if not task:
         raise ValueError("A task is required")
+    picker.record("Task", task)
     print("\nRun summary")
     print(f"  Workspace: {workspace}")
-    print(f"  Environment: {environment}")
     print(f"  Lead agent: {NAMES[leader]} · {leader_model} · {leader_effort}")
     print(f"  Workers: {count} × {NAMES[follower]} · {follower_model} · {follower_effort}")
     print(f"  Task: {task}")
     if not picker.confirm("Start this handoff?"):
         raise Cancelled()
-    return (task, count, environment, workspace, leader, follower, leader_model,
+    return (task, count, workspace, leader, follower, leader_model,
             follower_model, leader_effort, follower_effort)

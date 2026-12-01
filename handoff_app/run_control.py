@@ -9,17 +9,21 @@ If the owner is gone without finishing (SIGKILL, crash, reboot), `handoff cancel
 supervisor_status() to notice, kills orphaned agent process groups from *.process.json,
 and marks the run failed so apply/discard work again.
 """
+from __future__ import annotations
 
+import fcntl
 import json
+import logging
 import os
 from pathlib import Path
 import signal
 import threading
 import time
 from contextlib import contextmanager
-import fcntl
 
-import process_runner
+from . import process_runner
+
+logger = logging.getLogger(__name__)
 
 HEARTBEAT_SECONDS = 5
 STALE_SECONDS = 120   # generous: a sleeping laptop stops heartbeats without the owner dying
@@ -66,6 +70,7 @@ def record_owner(run, pid, role):
     in which the run has an active status but no recorded owner."""
     now = time.time()
     path = Path(run) / "supervisor.json"
+    start_time = process_runner.get_process_start_time(pid)
     with _owner_lock(path):
         try:
             current = json.loads(path.read_text())
@@ -73,8 +78,15 @@ def record_owner(run, pid, role):
             current = {}
         if current.get("pid") == pid and current.get("role") == role:
             return
-        _save_unlocked(path, {"pid": pid, "role": role, "started_at": now,
-                              "heartbeat_at": now})
+        data = {
+            "pid": pid,
+            "role": role,
+            "started_at": now,
+            "heartbeat_at": now,
+        }
+        if start_time is not None:
+            data["pid_start_time"] = start_time
+        _save_unlocked(path, data)
 
 
 class RunOwner:
@@ -106,7 +118,16 @@ class RunOwner:
 
     def __enter__(self):
         now = time.time()
-        self.info = {"pid": os.getpid(), "role": self.role, "started_at": now, "heartbeat_at": now}
+        pid = os.getpid()
+        start_time = process_runner.get_process_start_time(pid)
+        self.info = {
+            "pid": pid,
+            "role": self.role,
+            "started_at": now,
+            "heartbeat_at": now,
+        }
+        if start_time is not None:
+            self.info["pid_start_time"] = start_time
         _save(self.path, self.info)
         self._thread = threading.Thread(target=self._beat, daemon=True)
         self._thread.start()
@@ -143,7 +164,22 @@ def supervisor_status(run):
         return "unknown", {}
     if info.get("finished_at"):
         return "finished", info
-    if not _pid_alive(info["pid"]):
+    pid = info.get("pid")
+    if not isinstance(pid, int) or not _pid_alive(pid):
+        return "dead", info
+    recorded_start = info.get("pid_start_time")
+    if not recorded_start:
+        logger.warning(
+            "Supervisor missing recorded PID start identity; treating supervisor as dead",
+            extra={"pid": pid},
+        )
+        return "dead", info
+    current_start = process_runner.get_process_start_time(pid)
+    if current_start != recorded_start:
+        logger.warning(
+            "Supervisor PID identity mismatch; treating supervisor as dead",
+            extra={"pid": pid, "recorded_start": recorded_start, "current_start": current_start},
+        )
         return "dead", info
     if time.time() - info.get("heartbeat_at", 0) > STALE_SECONDS:
         return "stale", info   # pid alive but silent: hung, or the pid was reused
@@ -160,10 +196,50 @@ def kill_orphans(run):
             continue
         if info.get("status") != "running":
             continue
-        pgid = info.get("pgid", info.get("pid"))
+        pid = info.get("pid")
+        recorded_start = info.get("pid_start_time")
+        if not isinstance(pid, int) or not recorded_start or not str(recorded_start).strip():
+            logger.warning(
+                "Skipping orphan cleanup due to missing or invalid PID start identity",
+                extra={"path": str(path), "pid": pid, "recorded_start_time": recorded_start},
+            )
+            info.update(status="abandoned", finished_at=time.time())
+            _save(path, info)
+            continue
+
+        current_start = process_runner.get_process_start_time(pid)
+        if current_start is None:
+            pgid = info.get("pgid", pid)
+            if pgid and process_runner.signal_group(pgid, 0):
+                logger.warning(
+                    "Orphan process identity lookup failed for running process; skipping signaling",
+                    extra={"path": str(path), "pid": pid},
+                )
+                info.update(status="abandoned", finished_at=time.time())
+            else:
+                logger.info(
+                    "Orphan process lookup returned absent process; marking terminated",
+                    extra={"path": str(path), "pid": pid},
+                )
+                info.update(status="exited", finished_at=time.time())
+            _save(path, info)
+            continue
+
+        if current_start != recorded_start:
+            logger.warning(
+                "Process start time mismatch; skipping signaling to avoid PID collision",
+                extra={"path": str(path), "pid": pid, "recorded": recorded_start, "current": current_start},
+            )
+            info.update(status="abandoned", finished_at=time.time())
+            _save(path, info)
+            continue
+
+        pgid = info.get("pgid", pid)
         if pgid and process_runner.signal_group(pgid, 0):
             process_runner.reap_group(pgid)
             killed.append(pgid)
-        info.update(status="killed", finished_at=time.time())
+            info.update(status="killed", finished_at=time.time())
+        else:
+            info.update(status="exited", finished_at=time.time())
         _save(path, info)
     return killed

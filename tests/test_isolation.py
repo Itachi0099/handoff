@@ -6,7 +6,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import isolation as iso  # noqa: E402
+from handoff_app import isolation as iso  # noqa: E402
 
 
 def sh(cwd, *cmd):
