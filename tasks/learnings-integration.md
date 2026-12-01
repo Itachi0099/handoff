@@ -142,6 +142,45 @@ written under an owner lock by `handoff.save`.
 
 Not started. Priorities 1 to 4 used this pass. A webhook can already be sent with `--on-complete`, which runs any argv with the completion JSON on stdin.
 
+### Review fixes (after `4aa119b`)
+
+Each item got a test that failed on the old code first, then the fix.
+
+- [x] 1. Path limits match workspace-relative paths. A subfolder workspace (`repo/app`) with
+      `--allow-path 'src/*'` no longer rejects everything, `--deny-path 'secrets/*'` catches
+      `app/secrets/key`, and with any limit set a change outside the subfolder is a violation.
+- [x] 2. The merge-conflict resolver gets the run's agent options (`--agy-safe`,
+      `--agy-settings`, gemini safe/policy/project/location/sandbox) and runs read-only
+      (role `resolver`, not `follower`). Both option tests now produce a real conflict.
+- [x] 3. Untrusted text in prompts (check output, reviewer required changes, a retried
+      worker's error and report) is fenced with per-call random-nonce markers; fence-like text
+      inside is replaced. `wait --format text` / `summary` label agent-written lines untrusted.
+- [x] 4. Each finish resets `repair`, `review`, `final`, `error` and `final.txt` first, so a
+      retry after a repaired run, or a retry whose review raises, keeps no stale verdict.
+      Found on the way: retry reloaded state after integration and dropped the new
+      `changes` record; fixed in item 6's commit.
+- [x] 5. A review without a `review.schema.json` verdict fails the run (dead free-text fallback
+      removed). README status meanings, a "Behaviour changes" section, the `cli-reference.md`
+      exit-code paragraph and SKILL say `request_changes` gives `completed_with_errors` and
+      `handoff wait` exit 1.
+- [x] 6. When no worker survives integration (scope or conflict), the run is `failed` and skips
+      verify, review and repair, as for all workers failed.
+- [x] 7. Globs without `/` match a name at any depth (`.env*` catches `config/.env`), a leading
+      `./` is stripped, a trailing `/` means the directory. Rules documented in README, CLI
+      help, `cli-reference.md` and SKILL.
+- [x] 8. An unavailable summary prints `run <id> <status>: <error>. Details: handoff status <id>`
+      instead of `run ? None`; the gates panel shows `resuming` as pending; tokens and cost
+      include earlier reviews (`resume-N.jsonl`), run-level repair agents (`repairs/*/`) and
+      worker repair rounds.
+- [x] 9. A run where any role is Gemini does not copy the project `.env` into worktrees
+      (`--copy-env` opts in). Only `GOOGLE_CLOUD_PROJECT`/`GOOGLE_CLOUD_LOCATION` are read from
+      it; a `GOOGLE_API_KEY`/`GEMINI_API_KEY` found only there stops the launch with a fix.
+- [x] 10. Covered by 2.
+- [ ] Not done: the dashboard new-run form has no `--copy-env` switch.
+- [ ] Not done: conflict-resolver token usage (logs under the worktree root) is not counted.
+- [ ] Remaining Gemini exposure, documented: a Gemini lead plans in the workspace and loads its
+      `.env`; a `.env` that is not git-ignored is in the snapshot every worktree is made from.
+
 ## Test log
 
 | Change | Command | Time | Result |
@@ -159,3 +198,7 @@ Not started. Priorities 1 to 4 used this pass. A webhook can already be sent wit
 | Feature 3 | 5 standalone scripts | 0.1 + 4.5 + 2.8 + 3.7 + 1.1 s | all exit 0 |
 | Feature 4 (safety) | `python3 -m unittest discover -s tests` | 32.1 s | 212 run, OK, 1 skipped |
 | Feature 4 | 5 standalone scripts | 0.1 + 4.7 + 2.9 + 3.8 + 1.1 s | all exit 0 |
+| Review fixes, baseline at `4aa119b` | `python3 -m unittest discover -s tests` | 33.6 s | 245 run, OK, 1 skipped |
+| Review fixes 1-9 | `python3 -m unittest discover -s tests` | 39.8 s | 266 run, OK, 1 skipped |
+| Review fixes 1-9 | 5 standalone scripts | 0.1 + 4.5 + 2.8 + 3.5 + 1.2 s | all exit 0 |
+| Review fixes manual | dashboard on port 8797 against 61 existing runs, then stopped | ~3 s | `/` 200, `/api/runs` 200, detail has `leader_usage.repair` |
