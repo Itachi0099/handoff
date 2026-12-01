@@ -1797,10 +1797,13 @@ Completion does not certify that the task succeeded; inspect the results and dif
                 print(json.dumps(event), flush=True)
             elif args.events:
                 print(completion.summary_line(event.get("summary") or {"run_id": run.name,
-                                                                       "status": event["status"]}),
+                                                                       "status": event["status"]},
+                                              run_id=run.name, status=event["status"]),
                       flush=True)
             else:
-                print(completion.render_text(event.get("summary") or {"error": event.get("error")}),
+                print(completion.render_text(event.get("summary")
+                                             or {"error": event.get("error") or "no summary"},
+                                             run_id=run.name, status=event["status"]),
                       flush=True)
             if args.on_complete:
                 completion.notify(run, event, args.on_complete)

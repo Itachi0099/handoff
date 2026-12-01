@@ -89,14 +89,16 @@ const data = {summary: {status: 'completed_with_errors',
   changes: {state: 'pending_apply', shortstat: '3 files changed', conflicts: ['w02']},
   repair: {rounds_used: 1, max_rounds: 2}, patch: '/r/final.patch',
   next: ['handoff apply abc --dry-run']},
-  leader_usage: {plan: {cost_usd: 0.5}, resume: {}}, workers: [{cost_usd: 0.25}]};
+  leader_usage: {plan: {cost_usd: 0.5}, resume: {}, repair: {cost_usd: 0.25}}, workers: [{cost_usd: 0.25}]};
 const text = renderGates(data).text;
 for (const expected of ['Failed', 'npm test → exit 1', 'Changes requested', 'Reviewer: Claude Code',
-     '2 required changes', 'pending apply', 'Conflicts: w02', '1 of 2 rounds', '$0.75',
-     '/r/final.patch', 'handoff apply abc --dry-run']) assert.ok(text.includes(expected), expected + ' missing from: ' + text);
+     '2 required changes', 'pending apply', 'Conflicts: w02', '1 of 2 rounds',
+     '/r/final.patch', 'handoff apply abc --dry-run', '$1.00']) assert.ok(text.includes(expected), expected + ' missing from: ' + text);
 const empty = renderGates({summary: {status: 'workers_running'}, workers: []}).text;
 assert.ok(empty.includes('Pending'));
 assert.ok(!empty.includes('Reported cost'));
+const reviewing = renderGates({summary: {status: 'resuming'}, workers: []}).text;
+assert.ok(!reviewing.includes('No suite run'), 'resuming shows No suite run: ' + reviewing);
 const card = boardCard({id: 'x', status: 'completed', task: 'Do it', lane_reason: 'ready to review and apply',
   workers: [{status: 'completed'}, {status: 'failed'}], review_verdict: 'approve', shortstat: '1 file changed'}).text;
 for (const expected of ['ready to review and apply', '1/2 workers ok', 'Approved', '1 file changed']) assert.ok(card.includes(expected), expected);

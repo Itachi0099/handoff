@@ -1796,7 +1796,9 @@
       const summaryItems = [[String(completed),'workers completed']];
       if(timedOut>0)summaryItems.push([String(timedOut),'timed out']);
       if(failed>0||timedOut===0)summaryItems.push([String(failed),'failed']);
-      summaryItems.push([workerTokens,'worker tokens'],[leaderTokens('plan'),'leader planning tokens'],[leaderTokens('resume'),'leader review tokens'],[Number.isFinite(elapsed)&&elapsed>=0?Math.round(elapsed/60)+'m '+Math.round(elapsed%60)+'s':'Pending','duration']);
+      summaryItems.push([workerTokens,'worker tokens'],[leaderTokens('plan'),'leader planning tokens'],[leaderTokens('resume'),'leader review tokens']);
+      if(data.leader_usage?.repair?.started)summaryItems.push([tokenText(data.leader_usage.repair.total_tokens),'repair agent tokens']);
+      summaryItems.push([Number.isFinite(elapsed)&&elapsed>=0?Math.round(elapsed/60)+'m '+Math.round(elapsed%60)+'s':'Pending','duration']);
       for(const [value,label] of summaryItems){
         const metric=el('div','summary-metric');metric.append(el('strong','',value),el('span','',label));metrics.append(metric);
       }
@@ -1902,7 +1904,7 @@
       const gate=(title,value,tone,body)=>{const box=el('section','gate');box.append(el('h3','',title),el('strong',tone||'',value));if(body)box.append(body);gates.append(box);};
       const verify=summary.verify;
       if(verify){const list=el('ul');for(const item of verify.commands||[])list.append(el('li','sub',(item.command||'command')+' → exit '+item.exit_code));gate('Verification',verify.passed?'Passed':'Failed',verify.passed?'ok':'bad',list);}
-      else gate('Verification',summary.status&&!['launching','planning','delegated','preparing','workers_running','merging'].includes(summary.status)?'No suite run':'Pending','',null);
+      else gate('Verification',summary.status&&!['launching','planning','delegated','preparing','workers_running','merging','resuming'].includes(summary.status)?'No suite run':'Pending','',null);
       const review=summary.review;
       if(review){const body=el('div');if(review.reviewer)body.append(el('p','sub','Reviewer: '+(names[review.reviewer]||review.reviewer)));if(review.required_changes)body.append(el('p','sub',review.required_changes+' required change'+(review.required_changes===1?'':'s')));gate('Review',verdictText(review.verdict),review.verdict==='approve'?'ok':review.verdict==='request_changes'?'warn':'',body);}
       else gate('Review','Pending','',null);
@@ -1918,7 +1920,7 @@
       return wrap;
     }
     function reportedCost(data){
-      const values=[data.leader_usage?.plan?.cost_usd,data.leader_usage?.resume?.cost_usd,...(data.workers||[]).map(worker=>worker.cost_usd)].filter(value=>Number.isFinite(value));
+      const values=[data.leader_usage?.plan?.cost_usd,data.leader_usage?.resume?.cost_usd,data.leader_usage?.repair?.cost_usd,...(data.workers||[]).map(worker=>worker.cost_usd)].filter(value=>Number.isFinite(value));
       return values.length?values.reduce((total,value)=>total+value,0):null;
     }
     function renderWelcome(){view='welcome';selected=null;if(live)live.close();live=null;renderRuns();mainEl.replaceChildren(el('section','hero'));mainEl.firstChild.append(el('h1','','No chats yet'),el('p','muted','Start a handoff to plan work, run parallel agents, and follow their activity here.'));const start=el('button','primary','New chat');start.onclick=newChat;mainEl.append(start);}

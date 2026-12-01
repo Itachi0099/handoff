@@ -44,6 +44,35 @@ class TokenReportingTests(unittest.TestCase):
             self.assertEqual(webui.detail(run)["leader_usage"]["resume"],
                              {"total_tokens": None, "started": False})
 
+    def test_tokens_and_cost_include_earlier_reviews_and_repair_agents(self):
+        with tempfile.TemporaryDirectory() as directory:
+            run = Path(directory)
+            (run / "state.json").write_text(json.dumps({"status": "completed", "workers": [
+                {"id": "01", "status": "completed"}]}))
+            result = lambda tokens, cost: json.dumps({"type": "result", "total_cost_usd": cost,
+                                                     "usage": {"total_tokens": tokens}}) + "\n"
+            (run / "resume.jsonl").write_text(result(70, 0.5))
+            (run / "resume-1.jsonl").write_text(result(5, 0.25))      # review before repair 1
+            (run / "repairs" / "01").mkdir(parents=True)
+            (run / "repairs" / "01" / "events.jsonl").write_text(result(11, 0.125))
+            worker = run / "workers" / "01"
+            worker.mkdir(parents=True)
+            (worker / "result.json").write_text(json.dumps({"status": "completed", "cost_usd": 1.0,
+                                                            "usage": {"total_tokens": 9}}))
+            (worker / "repair-1.events.jsonl").write_text(result(4, 0.5))  # worker-level repair
+            data = webui.detail(run)
+            self.assertEqual(data["leader_usage"]["resume"],
+                             {"total_tokens": 75, "started": True, "cost_usd": 0.75})
+            self.assertEqual(data["leader_usage"]["repair"],
+                             {"total_tokens": 11, "started": True, "cost_usd": 0.125})
+            self.assertEqual(data["workers"][0]["token_count"], 13)
+            self.assertEqual(data["workers"][0]["cost_usd"], 1.5)
+            for path in (run / "repairs" / "01" / "events.jsonl", run / "resume-1.jsonl"):
+                path.unlink()
+            data = webui.detail(run)
+            self.assertEqual(data["leader_usage"]["repair"], {"total_tokens": None, "started": False})
+            self.assertEqual(data["leader_usage"]["resume"]["total_tokens"], 70)
+
     def test_detail_reports_zero_planning_tokens_when_plan_is_skipped(self):
         with tempfile.TemporaryDirectory() as directory:
             run = Path(directory)

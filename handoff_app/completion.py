@@ -213,8 +213,18 @@ def summary(run, state=None):
     return {key: value for key, value in out.items() if value is not None}
 
 
-def summary_line(data):
-    """One line for a notification stream; `handoff summary` gives the full checkpoint."""
+def _error_line(data, run_id, status):
+    """A summary that could not be built ({"error": ...}) still names the run."""
+    short = str(run_id or "?")[:8]
+    return (f"run {short} {status or 'finished'}: {data['error']}. "
+            f"Details: handoff status {short}")
+
+
+def summary_line(data, run_id=None, status=None):
+    """One line for a notification stream; `handoff summary` gives the full checkpoint.
+    run_id and status name the run when data is an {"error": ...} placeholder."""
+    if data.get("error") and "run_id" not in data:
+        return _error_line(data, run_id, status or data.get("status"))
     parts = [f"run {data.get('run_id', '?')[:8]} {data.get('status')}"]
     if data.get("workers"):
         parts.append(f"{data.get('workers_ok', 0)}/{len(data['workers'])} workers ok")
@@ -229,10 +239,10 @@ def summary_line(data):
     return ", ".join(parts) + f". Details: handoff summary {data.get('run_id', '')[:8]}"
 
 
-def render_text(data):
+def render_text(data, run_id=None, status=None):
     """The summary as plain text a leader can read in one pass."""
     if data.get("error") and "run_id" not in data:
-        return str(data["error"])
+        return _error_line(data, run_id, status or data.get("status"))
     lines = [f"handoff run {data['run_id']}: {data.get('status')}"
              + (f" ({data['duration_seconds'] // 60}m {data['duration_seconds'] % 60}s)"
                 if data.get("duration_seconds") is not None else "")]

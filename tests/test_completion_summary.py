@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -156,6 +158,26 @@ class ProgressTests(unittest.TestCase):
         self.assertEqual(len(lines), 2)
         self.assertIn("worker 01 completed, 1 files", lines[0])
         self.assertIn("run-1 completed", lines[1])
+
+    def test_unavailable_summary_prints_an_error_line_with_the_run_id(self):
+        broken = {"error": "summary unavailable: boom"}
+        line = completion.summary_line(broken, run_id="abcdef1234", status="completed")
+        self.assertEqual(line, "run abcdef12 completed: summary unavailable: boom. "
+                               "Details: handoff status abcdef12")
+        self.assertNotIn("None", line)
+        self.assertIn("abcdef12", completion.render_text(broken, run_id="abcdef1234"))
+        self.state.update(status="completed", completed_at=5)
+        handoff.save(self.run / "state.json", self.state)
+        event = {"status": "completed", "summary": broken}
+        for argv in (["--events", "--format", "text"], ["--format", "text"]):
+            out = io.StringIO()
+            with mock.patch.object(sys, "argv", ["handoff", "wait", str(self.run), *argv]), \
+                 mock.patch.object(completion, "wait", return_value=event), \
+                 contextlib.redirect_stdout(out):
+                handoff.main()
+            self.assertIn("run-1", out.getvalue())
+            self.assertIn("summary unavailable: boom", out.getvalue())
+            self.assertNotIn("run ? None", out.getvalue())
 
     def test_cli_summary_json_and_text(self):
         self.state.update(status="failed", completed_at=5, error="planning failed")

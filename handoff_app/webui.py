@@ -302,6 +302,18 @@ def cost_from_file(path):
     return cost
 
 
+def usage_from_files(paths):
+    """Tokens and reported cost summed over several agent streams (a stage that ran more than
+    once). Tokens are None when no stream reported any; started when any stream exists."""
+    paths = [path for path in paths if path.is_file()]
+    counts = [count for count in (tokens_from_file(path) for path in paths) if count is not None]
+    costs = [cost for cost in (cost_from_file(path) for path in paths) if cost is not None]
+    usage = {"total_tokens": sum(counts) if counts else None, "started": bool(paths)}
+    if costs:
+        usage["cost_usd"] = sum(costs)
+    return usage
+
+
 def detail(run):
     state = display_state(read_json(run / "state.json") or {})
     plan = read_json(run / "plan.json")
@@ -319,25 +331,34 @@ def detail(run):
                 nested = raw.get("result")
                 count = token_count(nested.get("usage") if isinstance(nested, dict)
                                     else raw.get("usage"))
+        # Worker-level repair rounds run the same agent again; count them with the worker.
+        repairs = usage_from_files(sorted((run / "workers" / worker_id).glob("repair-*.events.jsonl")))
+        if repairs["total_tokens"] is not None:
+            count = (count or 0) + repairs["total_tokens"]
+        cost = (result or {}).get("cost_usd")
+        if cost is None:
+            cost = cost_from_file(run / "workers" / worker_id / "events.jsonl")
+        if repairs.get("cost_usd") is not None:
+            cost = (cost or 0) + repairs["cost_usd"]
         assignment = assignments[index] if index < len(assignments) else {}
         workers.append({**worker, "agent": (result or {}).get("agent") or state.get("follower", "agy"),
                         "model": (result or {}).get("model") or state.get("follower_model") or state.get("worker_model"),
                         "effort": state.get("follower_effort"),
                         "criterion": (result or {}).get("success_criterion") or assignment.get("success_criterion"),
-                        "result": result, "token_count": count,
-                        "cost_usd": (result or {}).get("cost_usd")
-                        or cost_from_file(run / "workers" / worker_id / "events.jsonl")})
+                        "result": result, "token_count": count, "cost_usd": cost})
     activity = []
     for stage, path in stages(run, state):
         activity.extend(events_from_file(stage, path, 80))
     plan_skipped = bool(state.get("plan_skipped"))
     leader_usage = {}
-    for stage, filename in (("plan", "plan.jsonl"), ("resume", "resume.jsonl")):
-        count = 0 if (stage == "plan" and plan_skipped) else tokens_from_file(run / filename)
-        leader_usage[stage] = {"total_tokens": count, "started": (run / filename).is_file()}
-        cost = cost_from_file(run / filename)
-        if cost is not None:
-            leader_usage[stage]["cost_usd"] = cost
+    leader_usage["plan"] = usage_from_files([run / "plan.jsonl"])
+    if plan_skipped:
+        leader_usage["plan"]["total_tokens"] = 0
+    # Each review before a repair round is kept as resume-N.jsonl; the last is resume.jsonl.
+    leader_usage["resume"] = usage_from_files([run / "resume.jsonl",
+                                               *sorted(run.glob("resume-*.jsonl"))])
+    # Run-level repair rounds (the worker agent on the combined tree).
+    leader_usage["repair"] = usage_from_files(sorted(run.glob("repairs/*/events.jsonl")))
     try:
         brief = completion.summary(run, state)
     except Exception as exc:  # the page must still render
