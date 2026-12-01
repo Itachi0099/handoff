@@ -326,6 +326,9 @@ def run(agent, model, effort, workspace, prompt, schema, log, session_id=None, r
                     raw = {}
                 metadata["raw_event"] = event
                 metadata["usage"] = raw.get("usage", event.get("usage", {}))
+                cost = event.get("total_cost_usd")
+                if isinstance(cost, (int, float)) and not isinstance(cost, bool):
+                    metadata["cost_usd"] = cost
                 metadata["conversation_id"] = raw.get("conversation_id", event.get("session_id")) or metadata.get("conversation_id")
 
     secrets = secret_values()

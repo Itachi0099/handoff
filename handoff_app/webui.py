@@ -39,6 +39,44 @@ def read_json(path):
         return None
 
 
+ACTIVE_STATUSES = ("launching", "planning", "delegated", "preparing", "workers_running",
+                   "merging", "resuming")
+
+
+def lane(run, state):
+    """Board placement derived from state: (needs_you | working | done, reason)."""
+    status = state.get("status")
+    changes = state.get("changes") or {}
+    if status in ACTIVE_STATUSES:
+        if status == "launching":
+            return "working", "launching"
+        from . import run_control
+        owner, _ = run_control.supervisor_status(run)
+        if owner in ("dead", "stale"):
+            return "needs_you", f"supervisor {owner}; cancel to clean up"
+        return "working", status.replace("_", " ")
+    review = state.get("review") or {}
+    if changes.get("state") == "needs_resolution":
+        return "needs_you", "apply left merge conflicts to resolve"
+    if changes.get("state") == "pending_apply":
+        notes = []
+        if review.get("verdict") == "request_changes":
+            notes.append("review requested changes")
+        verification = read_json(Path(run) / "verification.json") or {}
+        if verification and not verification.get("passed"):
+            notes.append("verification failed")
+        if status != "completed":
+            notes.append(status.replace("_", " "))
+        return "needs_you", "ready to review and apply" + (f" ({', '.join(notes)})" if notes else "")
+    if status in ("failed", "completed_with_errors", "timed_out") and state.get("isolation") \
+            and not changes.get("worktrees_removed"):
+        first = (state.get("error") or status).strip().splitlines()[0][:160]
+        return "needs_you", f"{status.replace('_', ' ')}: {first}"
+    if changes.get("state") in ("applied", "discarded"):
+        return "done", "changes " + changes["state"]
+    return "done", (status or "unknown").replace("_", " ")
+
+
 def display_state(state):
     state = dict(state)
     if state.get("status") == "completed" and any(
@@ -242,6 +280,26 @@ def tokens_from_file(path):
     return result if result is not None else sum(turns) if turns else None
 
 
+def cost_from_file(path):
+    """Reported cost in USD from a Claude stream (result.total_cost_usd), or None."""
+    cost = None
+    try:
+        with path.open() as stream:
+            for line in stream:
+                if "total_cost_usd" not in line:
+                    continue
+                try:
+                    event = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                value = event.get("total_cost_usd") if isinstance(event, dict) else None
+                if isinstance(value, (int, float)) and not isinstance(value, bool):
+                    cost = value
+    except OSError:
+        pass
+    return cost
+
+
 def detail(run):
     state = display_state(read_json(run / "state.json") or {})
     plan = read_json(run / "plan.json")
@@ -264,7 +322,9 @@ def detail(run):
                         "model": (result or {}).get("model") or state.get("follower_model") or state.get("worker_model"),
                         "effort": state.get("follower_effort"),
                         "criterion": (result or {}).get("success_criterion") or assignment.get("success_criterion"),
-                        "result": result, "token_count": count})
+                        "result": result, "token_count": count,
+                        "cost_usd": (result or {}).get("cost_usd")
+                        or cost_from_file(run / "workers" / worker_id / "events.jsonl")})
     activity = []
     for stage, path in stages(run, state):
         activity.extend(events_from_file(stage, path, 80))
@@ -273,7 +333,16 @@ def detail(run):
     for stage, filename in (("plan", "plan.jsonl"), ("resume", "resume.jsonl")):
         count = 0 if (stage == "plan" and plan_skipped) else tokens_from_file(run / filename)
         leader_usage[stage] = {"total_tokens": count, "started": (run / filename).is_file()}
+        cost = cost_from_file(run / filename)
+        if cost is not None:
+            leader_usage[stage]["cost_usd"] = cost
+    try:
+        brief = completion.summary(run, state)
+    except Exception as exc:  # the page must still render
+        brief = {"error": f"summary unavailable: {exc}"}
+    run_lane, reason = lane(run, state)
     return {"id": run.name, "path": str(run), "state": state,
+            "summary": brief, "lane": run_lane, "lane_reason": reason,
             "plan": plan, "workers": workers,
             "leader_usage": leader_usage,
             "aggregate": read_json(run / "aggregate.json"),
@@ -458,6 +527,7 @@ class Handler(BaseHTTPRequestHandler):
             state = read_json(run / "state.json")
             if state:
                 state = display_state(state)
+                run_lane, reason = lane(run, state)
                 workspace = state.get("workspace", "")
                 if workspace not in workspaces:
                     workspaces[workspace] = workspace_info(workspace)
@@ -469,7 +539,11 @@ class Handler(BaseHTTPRequestHandler):
                              "leader": state.get("leader", "codex"),
                              "follower": state.get("follower", "agy"),
                              "worker_count": state.get("worker_count", 0),
-                             "workers": state.get("workers", [])})
+                             "workers": state.get("workers", []),
+                             "lane": run_lane, "lane_reason": reason,
+                             "review_verdict": (state.get("review") or {}).get("verdict"),
+                             "changes_state": (state.get("changes") or {}).get("state"),
+                             "shortstat": (state.get("changes") or {}).get("shortstat")})
         rows.sort(key=lambda row: row["started_at"], reverse=True)
         return rows
 

@@ -719,6 +719,45 @@
     .diff-line.diff-hunk { background:var(--diff-hunk-bg); color:var(--diff-hunk-color); font-weight:600; }
     .diff-line.diff-meta { color:var(--muted); font-size:11px; }
     .diff-line.diff-ctx { color:var(--ink); }
+    /* Board: lanes derived from run state, "Needs you" first. */
+    .board-button { width:100%; margin:-10px 0 14px; min-height:32px; font-size:12px; }
+    .board-button[aria-current="page"] { background:var(--card-active); }
+    .board-head { display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin-bottom:14px; }
+    .board-head h1 { font-size:24px; margin:0; }
+    .board-lanes { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); border:1px solid var(--line); border-radius:9px; background:var(--paper); }
+    .lane { padding:12px; border-left:1px solid var(--line); min-width:0; }
+    .lane:first-child { border-left:0; }
+    .lane-head { display:flex; gap:8px; align-items:center; font-size:12px; font-weight:700; margin-bottom:10px; }
+    .lane-head .run-count { margin-left:auto; font-size:11px; }
+    .lane-dot { width:8px; height:8px; border-radius:50%; background:var(--muted); flex:none; }
+    .lane.needs_you .lane-dot { background:var(--amber); }
+    .lane.working .lane-dot { background:var(--blue); }
+    .lane.done .lane-dot { background:var(--green); }
+    .board-card { display:block; width:100%; text-align:left; border:1px solid var(--line); border-left:3px solid var(--line); background:var(--card-bg); border-radius:7px; padding:10px; margin-bottom:8px; color:inherit; }
+    .board-card:hover,.board-card:focus-visible { background:var(--card-hover); }
+    .lane.needs_you .board-card { border-left-color:var(--amber); }
+    .lane.working .board-card { border-left-color:var(--blue); }
+    .board-card .reason { font-size:12px; margin:5px 0 3px; color:var(--ink); overflow-wrap:anywhere; }
+    .board-card .run-meta { white-space:normal; }
+    .lane .empty { padding:6px 2px; }
+    @media (max-width: 900px) {
+      .board-lanes { grid-template-columns:1fr; }
+      .lane { border-left:0; border-top:1px solid var(--line); }
+      .lane:first-child { border-top:0; }
+    }
+    /* Gates: what the supervisor measured, not what agents claimed. */
+    .gates { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:10px; margin-bottom:16px; }
+    .gate { border:1px solid var(--line); border-radius:7px; padding:10px 12px; background:var(--card-bg); min-width:0; }
+    .gate h3 { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:0 0 6px; }
+    .gate strong { display:block; font-size:15px; margin-bottom:4px; }
+    .gate strong.ok { color:var(--green); }
+    .gate strong.bad { color:var(--red); }
+    .gate strong.warn { color:var(--amber); }
+    .gate code,.next-commands code { font-size:11px; overflow-wrap:anywhere; }
+    .gate ul { margin:4px 0 0; padding-left:16px; }
+    .next-commands { margin:0 0 16px; }
+    .next-commands code { display:block; padding:5px 8px; margin-top:4px; background:var(--table-code-bg); border-radius:5px; }
+    .lane-notice { margin-top:12px; }
   </style>
 </head>
 <body>
@@ -743,6 +782,7 @@
         </div>
       </div>
       <button id="new" class="primary new-button" type="button">New handoff</button>
+      <button id="board" class="secondary board-button" type="button">Board</button>
       <input id="search" class="search" type="search" placeholder="Find a task or workspace" aria-label="Find a task or workspace">
       <div id="runs" aria-live="polite"></div>
     </aside>
@@ -752,7 +792,7 @@
   </div>
   <script>
     const runsEl=document.getElementById('runs'), mainEl=document.getElementById('main'), searchEl=document.getElementById('search');
-    let runs=[], selected=null, live=null, scope='plan', view='run', latest=null, options=null, connected=false, rawActivity=false, runTab='summary';
+    let runs=[], selected=null, live=null, scope='plan', view='board', latest=null, options=null, connected=false, rawActivity=false, runTab='summary';
     let diffScope='combined', diffFiles=[], diffSelectedFile='all', diffLoading=false, diffError=null, diffRunId=null, actionOutcome=null;
     const shell=document.querySelector('.shell'),sidebarToggle=document.getElementById('sidebar-toggle'),sidebarResizer=document.getElementById('sidebar-resizer');
     const sidebarWidthKey='handoff-sidebar-width',sidebarCollapsedKey='handoff-sidebar-collapsed';
@@ -960,7 +1000,7 @@
       toggle.onmousedown=event=>event.preventDefault();toggle.onclick=()=>{if(list.hidden){input.focus();open();}else close();};wrap.addEventListener('focusout',()=>setTimeout(()=>{if(!wrap.contains(document.activeElement))close();},0));
       return {wrap,input,setModels:items=>{models=items;active=-1;if(!list.hidden)render();},close};}
     async function newChat(){
-      view='new';selected=null;latest=null;connected=false;if(live)live.close();live=null;renderRuns();
+      view='new';selected=null;latest=null;connected=false;if(live)live.close();live=null;renderRuns();document.getElementById('board').removeAttribute('aria-current');
       mainEl.replaceChildren();const hero=el('section','hero');hero.append(el('div','eyebrow','New handoff'),el('h1','','Set up a handoff'),el('p','muted','The lead agent plans and reviews. Worker agents run assignments in parallel.'));mainEl.append(hero);
       const form=el('form','form');form.id='new-form';mainEl.append(form);
       const task=el('textarea','field');task.id='task';task.required=true;task.maxLength=20000;task.placeholder='Describe what should be done and the expected result';task.addEventListener('input',()=>{task.style.height='88px';task.style.height=Math.max(88,task.scrollHeight)+'px';});field(form,'Task',task);
@@ -1634,6 +1674,7 @@
         outcomeWrap.append(el('div','notice '+actionOutcome.type,actionOutcome.text));
       }
       hero.append(outcomeWrap);
+      if(data.lane==='needs_you'&&data.lane_reason)hero.append(el('div','notice warning lane-notice','Needs you: '+data.lane_reason));
       mainEl.append(hero);
 
       const tabs=el('div','run-tabs');tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','Run views');
@@ -1698,7 +1739,7 @@
             effort:worker.effort,
             stage:'worker:'+worker.id,
             detail:readableResult(result.error||result.result?.summary||worker.criterion||'Waiting for assignment'),
-            meta:[tokens+' tokens',result.finished_at?new Date(result.finished_at*1000).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}):null].filter(Boolean).join(' · '),
+            meta:[Array.isArray(result.files_changed)?result.files_changed.length+' file'+(result.files_changed.length===1?'':'s'):null,result.verification_result?'verify '+(result.verification_result.passed?'ok':'failed, exit '+result.verification_result.exit_code):null,result.repair_rounds?'repaired ×'+result.repair_rounds:null,tokens+' tokens',Number.isFinite(worker.cost_usd)?'$'+worker.cost_usd.toFixed(2):null,result.finished_at?new Date(result.finished_at*1000).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}):null].filter(Boolean).join(' · '),
             isLastWorker:isLast,
             isShadowAttempt:false,
             onRetry:['failed', 'timed_out'].includes(worker.status)||/timed\s*out/i.test(result.error||worker.error||'')?()=>openRetryModal(worker,data):null
@@ -1746,7 +1787,9 @@
       table.append(tbody);details.append(table);
       const rawDataString=data.final||(data.aggregate?JSON.stringify(data.aggregate,null,2):'');
       if(rawDataString){const raw=el('details','raw-disclosure'),copyBtn=el('button','secondary','Copy raw output');copyBtn.type='button';copyBtn.onclick=async()=>{try{await navigator.clipboard.writeText(rawDataString);copyBtn.textContent='Copied';}catch(_error){copyBtn.textContent='Could not copy';}};const actions=el('div','raw-actions');actions.append(copyBtn);raw.append(el('summary','','Raw output'),actions,el('pre','raw-pre',rawDataString));details.append(raw);}
-      summary.append(details);panels.summary.append(summary);
+      summary.append(details);
+      const gatesPanel=el('section','panel');const gatesHead=el('div','section-head');gatesHead.append(el('h2','','Gates'),el('span','eyebrow','Measured by the supervisor'));gatesPanel.append(gatesHead,renderGates(data));
+      panels.summary.append(gatesPanel,summary);
 
       const diffSection=renderDiffSection(data);
       panels.changes.append(diffSection);
@@ -1783,6 +1826,7 @@
       if(focusedId)document.getElementById(focusedId)?.focus({preventScroll:true});
     }
     async function choose(id){
+      document.getElementById('board').removeAttribute('aria-current');
       view='run';selected=id;scope='plan';runTab='summary';connected=false;actionOutcome=null;diffScope='combined';diffFiles=[];diffSelectedFile='all';diffRunId=id;if(live)live.close();live=null;renderRuns();mainEl.replaceChildren(el('div','empty','Loading chat…'));
       try{const data=await json('/api/runs/'+encodeURIComponent(id));if(id!==selected||view!=='run')return;render(data);loadDiff(id,null);}
       catch(error){mainEl.replaceChildren(el('div','notice',error.message));return;}
@@ -1791,9 +1835,66 @@
       live.addEventListener('snapshot',event=>{if(id!==selected||view!=='run')return;const data=JSON.parse(event.data);render(data);const row=runs.find(item=>item.id===id);if(row){row.status=data.state.status;row.worker_count=data.state.worker_count;renderRuns();}});
       live.addEventListener('error',()=>{if(id===selected){connected=false;if(latest)render(latest);}});
     }
+    const laneNames=[['needs_you','Needs you'],['working','Working'],['done','Done']];
+    const verdictText=verdict=>({approve:'Approved',request_changes:'Changes requested',unknown:'Free-text review'})[verdict]||(verdict||'Pending');
+    function boardCard(run){
+      const card=el('button','board-card');card.type='button';card.onclick=()=>choose(run.id);
+      const top=el('div','topline');top.append(badge(run.status),el('span','run-meta',short(run.project||run.workspace)));
+      const title=el('span','run-title',run.task);title.title=run.task;
+      card.append(top,title);
+      if(run.lane_reason)card.append(el('p','reason',run.lane_reason));
+      const workers=run.workers||[],ok=workers.filter(worker=>worker.status==='completed').length;
+      const meta=[date(run.started_at),workers.length?ok+'/'+workers.length+' workers ok':null,run.review_verdict?verdictText(run.review_verdict):null,run.shortstat||null].filter(Boolean).join(' · ');
+      card.append(el('div','run-meta',meta));
+      return card;
+    }
+    function renderBoard(){
+      view='board';selected=null;if(live)live.close();live=null;renderRuns();
+      const boardBtn=document.getElementById('board');boardBtn.setAttribute('aria-current','page');
+      const filter=searchEl.value.trim().toLowerCase();
+      const matches=runs.filter(run=>[run.task,run.workspace,run.project,run.id].join(' ').toLowerCase().includes(filter));
+      const wrap=el('section','board'),head=el('div','board-head');
+      const waiting=matches.filter(run=>run.lane==='needs_you').length;
+      head.append(el('h1','','Board'),el('span','sub',waiting?waiting+' run'+(waiting===1?' needs':'s need')+' you':'Nothing needs you'));
+      const lanes=el('div','board-lanes');
+      for(const [key,label] of laneNames){
+        const items=matches.filter(run=>(run.lane||'done')===key),lane=el('section','lane '+key);lane.setAttribute('aria-label',label);
+        const laneHead=el('div','lane-head');laneHead.append(el('span','lane-dot'),el('span','',label),el('span','run-count',items.length));lane.append(laneHead);
+        const shown=key==='done'?items.slice(0,15):items;
+        if(!shown.length)lane.append(el('div','empty',key==='needs_you'?'Nothing to review.':key==='working'?'No active runs.':'No finished runs.'));
+        for(const run of shown)lane.append(boardCard(run));
+        if(items.length>shown.length)lane.append(el('div','empty',(items.length-shown.length)+' older runs in the sidebar'));
+        lanes.append(lane);
+      }
+      wrap.append(head,lanes);mainEl.replaceChildren(wrap);
+    }
+    function renderGates(data){
+      const summary=data.summary||{},wrap=el('div'),gates=el('div','gates');
+      const gate=(title,value,tone,body)=>{const box=el('section','gate');box.append(el('h3','',title),el('strong',tone||'',value));if(body)box.append(body);gates.append(box);};
+      const verify=summary.verify;
+      if(verify){const list=el('ul');for(const item of verify.commands||[])list.append(el('li','sub',(item.command||'command')+' → exit '+item.exit_code));gate('Verification',verify.passed?'Passed':'Failed',verify.passed?'ok':'bad',list);}
+      else gate('Verification',summary.status&&!['launching','planning','delegated','preparing','workers_running','merging'].includes(summary.status)?'No suite run':'Pending','',null);
+      const review=summary.review;
+      if(review){const body=el('div');if(review.reviewer)body.append(el('p','sub','Reviewer: '+(names[review.reviewer]||review.reviewer)));if(review.required_changes)body.append(el('p','sub',review.required_changes+' required change'+(review.required_changes===1?'':'s')));gate('Review',verdictText(review.verdict),review.verdict==='approve'?'ok':review.verdict==='request_changes'?'warn':'',body);}
+      else gate('Review','Pending','',null);
+      const changes=summary.changes||{};const changeBody=el('div');
+      if(changes.shortstat)changeBody.append(el('p','sub',changes.shortstat));
+      for(const [key,label] of [['merged','Merged'],['conflicts','Conflicts'],['excluded_failed_workers','Excluded'],['scope_excluded_workers','Outside scope']])if(changes[key]?.length)changeBody.append(el('p','sub',label+': '+changes[key].join(', ')));
+      gate('Changes',(changes.state||'none').replaceAll('_',' '),changes.state==='needs_resolution'?'bad':changes.state==='pending_apply'?'warn':'',changeBody);
+      if(summary.repair)gate('Repair',(summary.repair.rounds_used||0)+' of '+(summary.repair.max_rounds||0)+' rounds','',summary.repair.last_reason?el('p','sub',summary.repair.last_reason):null);
+      const cost=reportedCost(data);if(cost!==null)gate('Reported cost','$'+cost.toFixed(2),'',el('p','sub','Only CLIs that report cost are counted'));
+      wrap.append(gates);
+      if(summary.patch){const patch=el('p','sub');patch.append(document.createTextNode('Patch: '),el('code','',summary.patch));wrap.append(patch);}
+      if(summary.next?.length){const next=el('div','next-commands');next.append(el('h3','eyebrow','Next'));for(const cmd of summary.next)next.append(el('code','',cmd));wrap.append(next);}
+      return wrap;
+    }
+    function reportedCost(data){
+      const values=[data.leader_usage?.plan?.cost_usd,data.leader_usage?.resume?.cost_usd,...(data.workers||[]).map(worker=>worker.cost_usd)].filter(value=>Number.isFinite(value));
+      return values.length?values.reduce((total,value)=>total+value,0):null;
+    }
     function renderWelcome(){view='welcome';selected=null;if(live)live.close();live=null;renderRuns();mainEl.replaceChildren(el('section','hero'));mainEl.firstChild.append(el('h1','','No chats yet'),el('p','muted','Start a handoff to plan work, run parallel agents, and follow their activity here.'));const start=el('button','primary','New chat');start.onclick=newChat;mainEl.append(start);}
-    async function refresh(){try{runs=await json('/api/runs');renderRuns();if(!selected&&view==='run'){if(runs.length)choose(runs[0].id);else renderWelcome();}}catch(error){runsEl.replaceChildren(el('div','notice',error.message));}}
-    document.getElementById('new').onclick=newChat;searchEl.oninput=renderRuns;refresh();setInterval(refresh,5000);
+    async function refresh(){try{runs=await json('/api/runs');renderRuns();if(view==='board'){if(runs.length)renderBoard();else renderWelcome();}else if(!selected&&view==='run'){if(runs.length)choose(runs[0].id);else renderWelcome();}}catch(error){runsEl.replaceChildren(el('div','notice',error.message));}}
+    document.getElementById('new').onclick=newChat;document.getElementById('board').onclick=renderBoard;searchEl.oninput=()=>{renderRuns();if(view==='board')renderBoard();};refresh();setInterval(refresh,5000);
     const themeButtons=document.querySelectorAll('.theme-btn');
     function applyTheme(pref){
       const isDark=pref==='dark'||(pref!=='light'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);

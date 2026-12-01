@@ -372,6 +372,7 @@ def run_worker(run, assignment, worker_id, agent, model, effort, workspace, base
                   "success_criterion": assignment["success_criterion"],
                   "agent": agent, "model": model, "result": result,
                   "usage": metadata.get("usage", {}),
+                  "cost_usd": metadata.get("cost_usd"),
                   "conversation_id": metadata.get("conversation_id") or thread_id or session_id,
                   "started_at": started_at, "finished_at": time.time()}
         if (directory / "events.jsonl").is_file():

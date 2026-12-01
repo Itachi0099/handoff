@@ -102,14 +102,15 @@ written under an owner lock by `handoff.save`.
 
 ### 2. Web UI revamp (priority 2)
 
-- [ ] Server derives a lane per run (`needs_you`, `working`, `done`) with a reason.
-- [ ] Board view with "Needs you" on top, reachable from the sidebar.
-- [ ] Run view shows gates: verify commands and exit codes, review verdict, scope result, repair
-      rounds, diffstat, path to `final.patch`.
-- [ ] Worker tiles show files changed, diffstat, verify exit code, tokens, reported cost.
-- [ ] Apply, dry-run, discard, cancel and retry controls kept.
-- [ ] Still bound to 127.0.0.1 with the Host check; light and dark both styled.
-- [ ] Tests added and passing.
+- [x] Server derives a lane per run (`needs_you`, `working`, `done`) with a reason.
+- [x] Board view with "Needs you" on top, reachable from the sidebar.
+- [x] Run view shows gates: verify commands and exit codes, review verdict, scope result, repair
+      rounds, diffstat, path to `final.patch`. Scope and repair tiles fill in once features 3 and 4
+      write those fields.
+- [x] Worker tiles show files changed, diffstat, verify exit code, tokens, reported cost.
+- [x] Apply, dry-run, discard, cancel and retry controls kept.
+- [x] Still bound to 127.0.0.1 with the Host check; light and dark both styled.
+- [x] Tests added and passing.
 
 ### 3. Stronger gates (priority 3)
 
@@ -147,3 +148,6 @@ written under an owner lock by `handoff.save`.
 | After test fix | `python3 tests/test_supervisor_e2e.py` | 1.2 s | exit 0, workers 01-03 completed, 04 crashes by design |
 | Feature 1 (completion) | `python3 -m unittest discover -s tests` | 29.5 s | 186 run, OK, 1 skipped |
 | Feature 1 | 5 standalone scripts | 0.1 + 4.8 + 2.9 + 4.1 + 1.2 s | all exit 0 |
+| Feature 2 (board, gates) | `python3 -m unittest discover -s tests` | 28.2 s | 193 run, OK, 1 skipped |
+| Feature 2 | 5 standalone scripts | 0.1 + 4.2 + 2.9 + 3.8 + 1.0 s | all exit 0 |
+| Feature 2 manual | dashboard on port 8799 against 61 existing runs, then stopped | ~3 s | `/` 200, lanes 56 done / 5 needs you, rebinding Host 403 |
