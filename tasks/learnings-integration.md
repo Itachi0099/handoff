@@ -140,6 +140,8 @@ written under an owner lock by `handoff.save`.
 - [ ] Token budget per agent.
 - [ ] Webhook notifier.
 
+Not started. Priorities 1 to 4 used this pass. A webhook can already be sent with `--on-complete`, which runs any argv with the completion JSON on stdin.
+
 ## Test log
 
 | Change | Command | Time | Result |
