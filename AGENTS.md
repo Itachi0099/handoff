@@ -36,3 +36,10 @@
   according to the user's existing authorization. Preserve explicit agent/model
   choices and sequential execution requirements.
 <!-- handoff:workflow:end -->
+
+## Agents
+
+Handoff drives four CLIs: `codex`, `agy` (Antigravity), `claude` and `gemini` (Gemini CLI).
+Each has its argv, environment filter and result parsing in `handoff_app/agent_cli.py`;
+a new agent also needs `AGENTS`, the wizard names, the dashboard picker and icon, and a
+fake-binary test (see `tests/test_gemini_adapter.py`). No test may call a real agent CLI.

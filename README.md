@@ -1,20 +1,20 @@
 # CLI agent handoff
 
-The lead makes one plan with independent assignments and exits. A detached Python supervisor launches 1–4 worker CLI processes, waits for all of them locally, integrates their changes, and starts a fresh lead review. No lead model request runs while workers are active. Choose Codex, Antigravity (`agy`), or Claude Code for either role. Each run uses the selected workspace and stores handoff files in its `.handoff/runs/` directory.
+The lead makes one plan with independent assignments and exits. A detached Python supervisor launches 1–4 worker CLI processes, waits for all of them locally, integrates their changes, and starts a fresh lead review. No lead model request runs while workers are active. Choose Codex, Antigravity (`agy`), Claude Code, or Gemini CLI (`gemini`) for either role. Each run uses the selected workspace and stores handoff files in its `.handoff/runs/` directory.
 
-Prerequisites: Python 3.9 or later (standard library only), and authenticated CLIs for the agents you choose on `PATH`, with access to their selected models. Antigravity followers use `--mode accept-edits --sandbox --dangerously-skip-permissions`. Codex followers use its `workspace-write` sandbox with approval prompts disabled. Claude followers use `acceptEdits` with permission prompts denied; tool calls that need approval may fail. These modes do not guarantee a whole-process workspace jail, so use trusted tasks and review your agent settings. `--agy-safe` runs Antigravity without `--dangerously-skip-permissions`, so its tool calls follow agy's own permission rules; `--agy-settings FILE` passes a settings JSON (for example those rules) through `agy --settings`. A safe-mode worker may stop or fail on a tool call its rules do not allow, so give it rules for the paths and commands the task needs.
+Prerequisites: Python 3.9 or later (standard library only), and authenticated CLIs for the agents you choose on `PATH`, with access to their selected models. Antigravity followers use `--mode accept-edits --sandbox --dangerously-skip-permissions`. Codex followers use its `workspace-write` sandbox with approval prompts disabled. Claude followers use `acceptEdits` with permission prompts denied; tool calls that need approval may fail. Gemini followers use `--approval-mode yolo`; a Gemini lead and reviewer use `--approval-mode plan` plus a policy file handoff writes to `~/.cache/handoff/gemini-read-only.toml`, which denies `exit_plan_mode`, `write_file`, `replace` and `run_shell_command` (headless plan mode alone would auto-approve leaving plan mode and allows writing `.md` files). These modes do not guarantee a whole-process workspace jail, so use trusted tasks and review your agent settings. `--agy-safe` runs Antigravity without `--dangerously-skip-permissions`, so its tool calls follow agy's own permission rules; `--agy-settings FILE` passes a settings JSON (for example those rules) through `agy --settings`. A safe-mode worker may stop or fail on a tool call its rules do not allow, so give it rules for the paths and commands the task needs. `--gemini-safe` runs Gemini workers with `--approval-mode auto_edit` instead of yolo: file edits inside the workspace are approved and shell commands are denied unless `--gemini-policy FILE` (a Gemini policy TOML, passed to every gemini call with `--policy`) allows them. `--safe-agent-mode` turns on both `--agy-safe` and `--gemini-safe`. Gemini runs without its own sandbox by default because `gemini --sandbox` copies the stdin prompt into the sandboxed process's argv; `--gemini-sandbox` opts in anyway.
 
 Per-run scope limits are checked by the supervisor after each worker exits and before its commit is merged: `--allow-path GLOB` and `--deny-path GLOB` (both repeatable, workspace-relative, `fnmatch` style where `*` also matches `/`) and `--max-changed-files N`. A worker that breaks a limit is marked failed with the reason, excluded from `final.patch`, and listed under `changes.scope_excluded_workers`; a repair commit that breaks one is discarded. Limits need worktree isolation, so they cannot be combined with `--in-place`.
 
 Install with `python3 -m pip install .` to get the `handoff` and `handoff-ui` commands, or use the repository launchers and shell integration below. The package includes its dashboard assets and output schemas.
 
-Agent subprocesses omit inherited environment variables with credential-like names unless they are authentication variables for that CLI (`OPENAI_API_KEY` for Codex, `GOOGLE_API_KEY` or `GEMINI_API_KEY` for Antigravity, `ANTHROPIC_API_KEY` for Claude). Set `HANDOFF_PASSTHROUGH_ENV=NAME,OTHER_NAME` to pass additional variables a task needs. The same filter applies to verification commands, which run code the workers wrote. Known inherited credential values are redacted from stored agent output, and event and error logs are created with owner-only permissions. Redaction of saved logs cannot hide a credential from an agent that can read it through its tools; pass only credentials that agent needs.
+Agent subprocesses omit inherited environment variables with credential-like names unless they are authentication variables for that CLI (`OPENAI_API_KEY` for Codex, `GOOGLE_API_KEY` or `GEMINI_API_KEY` for Antigravity, `ANTHROPIC_API_KEY` for Claude, and `GEMINI_API_KEY`, `GOOGLE_API_KEY`, `GOOGLE_APPLICATION_CREDENTIALS` and `GOOGLE_CLOUD_ACCESS_TOKEN` for Gemini). `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION` and `GOOGLE_GENAI_USE_VERTEXAI` have no credential-like name and pass through like any other variable; `HOME` is kept, so Application Default Credentials and `~/.gemini/settings.json` are found. Set `HANDOFF_PASSTHROUGH_ENV=NAME,OTHER_NAME` to pass additional variables a task needs. The same filter applies to verification commands, which run code the workers wrote. Known inherited credential values are redacted from stored agent output, and event and error logs are created with owner-only permissions. Redaction of saved logs cannot hide a credential from an agent that can read it through its tools; pass only credentials that agent needs.
 
 ## Use from any directory
 
 `~/.ezsh/codex-antigravity` is a symlink to this project. `~/.ezsh/load.sh` sources `ezsh-handoff.sh` through that link, defining the `handoff` shell function. Open a new zsh session or reload it once with `source ~/.ezsh/load.sh`.
 
-Run `handoff` with no arguments for guided setup. It shows which of Codex, Antigravity, and Claude Code are installed; asks for lead and worker agents, their models and reasoning effort, the number of parallel workers (1–4), and the task; then shows a summary before starting. Completed choices appear in each following prompt's header, so they remain visible while you make the next choice. Gum provides the menus when installed. Without Gum, the same flow uses numbered terminal prompts. Escape, `q` in the numbered prompts, or declining the final summary exits without starting a run. The no-argument wizard needs an interactive terminal and uses the current directory as its workspace.
+Run `handoff` with no arguments for guided setup. It shows which of Codex, Antigravity, Claude Code, and Gemini CLI are installed; asks for lead and worker agents, their models and reasoning effort, the number of parallel workers (1–4), and the task; then shows a summary before starting. Completed choices appear in each following prompt's header, so they remain visible while you make the next choice. Gum provides the menus when installed. Without Gum, the same flow uses numbered terminal prompts. Escape, `q` in the numbered prompts, or declining the final summary exits without starting a run. The no-argument wizard needs an interactive terminal and uses the current directory as its workspace.
 
 ```sh
 cd /path/to/your/project
@@ -48,9 +48,10 @@ handoff start "Your task here" --workers 2 \
 handoff models codex
 handoff models agy
 handoff models claude
+handoff models gemini
 ```
 
-Model lists are cached under `${XDG_CACHE_HOME:-~/.cache}/handoff/`. Each lookup checks the CLI's resolved binary path and `--version`; a new binary version automatically refreshes its list. Codex's list also refreshes when its `models_cache.json` changes. Claude Code has no noninteractive model listing command; the picker reads aliases from `claude --help` and accepts a full model ID typed manually. Available models may vary by account and change over time. To force rediscovery or clear a stale list:
+Model lists are cached under `${XDG_CACHE_HOME:-~/.cache}/handoff/`. Each lookup checks the CLI's resolved binary path and `--version`; a new binary version automatically refreshes its list. Codex's list also refreshes when its `models_cache.json` changes. Claude Code has no noninteractive model listing command; the picker reads aliases from `claude --help` and accepts a full model ID typed manually. Gemini's list comes from `gemini models -o json`. Gemini CLI has no reasoning-effort flag, so a Gemini role only accepts `default` effort. Available models may vary by account and change over time. To force rediscovery or clear a stale list:
 
 ```sh
 handoff models agy --refresh
@@ -162,15 +163,16 @@ Workers receive `worker.schema.json` through their structured output option and 
 
 Worker retries and session resumption are supported via `handoff retry` and `handoff resume` (or through the web dashboard), resuming existing agent sessions in their isolated worktrees. If a supervisor process crashes, a dead run can be cleaned up or cancelled as described above. The owner records its PID and heartbeat in `supervisor.json`, and each agent records its process group in a `.process.json` file. CLI output and error logs are capped at 32 MiB per stream; agent processes have per-step deadlines. The dashboard shows each run's combined and per-worker diffs and provides dry-run apply, apply, discard, and cancel controls; they call the same code as the CLI commands above, and one apply or discard at a time is allowed per run. The dashboard answers only requests addressed to `127.0.0.1` or `localhost`, so a web page that rebinds its DNS name to your machine cannot read run data.
 
-The new three-agent adapters have not been exercised with a fresh model run. Repeated leader context can be expensive, so compare total cost and quality against a single leader run before using this for routine tasks.
+The new three-agent adapters and the Gemini adapter have not been exercised with a fresh model run. Repeated leader context can be expensive, so compare total cost and quality against a single leader run before using this for routine tasks.
 
-## Agent Skill Support (Claude, Antigravity, Codex)
+## Agent Skill Support (Claude, Antigravity, Codex, Gemini)
 
 A unified agent skill for `handoff` is provided under `skills/handoff/`, exposing instructions, operational rules, CLI references, workflow patterns, and coordination/worker guides to AI coding assistants:
 
 - **Claude Code**: Discovered via `~/.claude/skills/handoff` or workspace `.claude/skills/handoff`.
 - **Antigravity (`agy`)**: Discovered via `~/.gemini/config/skills/handoff` or workspace `.agents/skills/handoff`.
 - **Codex**: Discovered via `~/.codex/skills/handoff` or workspace `.codex/skills/handoff`, with UI metadata in `agents/openai.yaml`.
+- **Gemini CLI**: Discovered via workspace `.agents/skills/handoff` (the same link as Antigravity), or link it into `~/.gemini/skills/handoff`.
 
 Run `skills/handoff/scripts/check_handoff.sh` to verify your environment, agent CLI installations, and dashboard status.
 
@@ -220,3 +222,27 @@ This opt-in test uses the installed CLI and account and makes one model request.
 Set `HANDOFF_TEST_AGY_MODEL` to override its `gemini-3.8-flash-low` model.
 Nonzero CLI exits include a redacted stderr excerpt in worker and top-level run
 errors; the complete stderr file remains available beside the event log.
+
+### Gemini CLI adapter
+
+Written against `gemini 0.71.1`. Every call is
+`gemini -p "" -m MODEL -o stream-json --skip-trust --approval-mode MODE ...` with the
+prompt on stdin: gemini prepends stdin to the empty `-p` text, so the task is not in
+the process list. `--skip-trust` is needed because headless gemini exits in an
+untrusted folder and handoff worktrees are new folders; it also makes gemini load
+that worktree's `.gemini/settings.json` and `.env`. Handoff never passes gemini's own
+`-w/--worktree`. Resume uses `--resume SESSION_ID` from the `init` event, in the same
+directory. Gemini has no structured-output flag, so the schema is appended to the
+prompt and handoff takes the JSON object from the final assistant text (after the
+last tool call) and validates it against the schema. Token totals come from the
+`result` event's `stats`; gemini reports no cost.
+
+Auth comes from `~/.gemini/settings.json` (`security.auth.selectedType`). With
+`vertex-ai`, gemini needs `GOOGLE_CLOUD_PROJECT` and `GOOGLE_CLOUD_LOCATION` (or
+`GOOGLE_API_KEY` for Vertex express mode), from the environment or from the first
+`.env` file gemini finds (`.gemini/.env` or `.env` walking up from the workspace, then
+`~/.gemini/.env`, then `~/.env`). Handoff checks this before planning and names the
+missing variables without printing values. `--gemini-project ID` and
+`--gemini-location REGION` set the two variables for gemini subprocesses only.
+Passing any `--policy` makes gemini skip `~/.gemini/policies`, so put user rules you
+need into `--gemini-policy`.

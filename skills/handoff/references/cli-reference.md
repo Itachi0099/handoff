@@ -8,7 +8,7 @@ This document provides a comprehensive reference for all `handoff` commands, fla
 
 ### `handoff` (Interactive Wizard)
 Launches a terminal-guided setup wizard in the current directory:
-- Checks installed CLIs (`codex`, `agy`, `claude`).
+- Checks installed CLIs (`codex`, `agy`, `claude`, `gemini`).
 - Interactively selects lead agent, lead model, worker agent, worker model, and reasoning effort.
 - Prompts for number of workers (1–4) and task description.
 - Previews the configuration summary before confirmation.
@@ -32,8 +32,8 @@ handoff start "<task>" [options]
 | `<task>` | | Positional string describing the overall task. | *(Required)* |
 | `--workers <N>` | `-w`, `--parallel` | Number of parallel workers (1 to 4). | `3` |
 | `--workspace <dir>` | | Target directory for the task. | Current directory |
-| `--lead <agent>` | `--leader` | Lead agent CLI (`codex`, `agy`, `claude`). | `codex` |
-| `--worker-agent <agent>` | `--follower` | Follower agent CLI (`codex`, `agy`, `claude`). | `agy` |
+| `--lead <agent>` | `--leader` | Lead agent CLI (`codex`, `agy`, `claude`, `gemini`). | `codex` |
+| `--worker-agent <agent>` | `--follower` | Follower agent CLI (`codex`, `agy`, `claude`, `gemini`). | `agy` |
 | `--lead-model <model>` | `--leader-model` | Model name or alias for the lead agent. | Resolved default |
 | `--worker-model <model>` | `--follower-model` | Model name or alias for worker agents. | Resolved default |
 | `--lead-effort <effort>` | `--leader-effort` | Lead reasoning effort (`low`, `medium`, `high`, `default`). | `default` |
@@ -47,6 +47,11 @@ handoff start "<task>" [options]
 | `--max-changed-files <N>` | | Exclude a worker, or discard a repair commit, that changes more than N files. | No limit |
 | `--agy-safe` | | Run Antigravity in every role without `--dangerously-skip-permissions`. | Off |
 | `--agy-settings <file>` | | Settings JSON passed to `agy --settings` (permission rules for `--agy-safe`). | None |
+| `--gemini-safe` | | Gemini workers use `--approval-mode auto_edit` instead of `yolo`: edits approved, shell commands denied unless `--gemini-policy` allows them. | Off |
+| `--gemini-policy <file>` | | Gemini policy TOML passed to every gemini call with `--policy`. | None |
+| `--safe-agent-mode` | | Both `--agy-safe` and `--gemini-safe`. | Off |
+| `--gemini-sandbox` | | Add `gemini --sandbox`. Gemini then copies the prompt into the sandboxed process's argv. | Off |
+| `--gemini-project <id>` / `--gemini-location <region>` | | Vertex AI project and location, set as `GOOGLE_CLOUD_PROJECT` / `GOOGLE_CLOUD_LOCATION` for gemini only. | From environment or `.env` |
 | `--repair-rounds <0-3>` | | Bounded repair. A worker whose checks fail gets the fenced failing output and fixes its own worktree, then the supervisor re-runs the checks. After integration, a failed check or a `request_changes` verdict sends the combined tree back to the worker agent, which is then verified and reviewed again. One bound covers each loop. Recorded under `repair` in `state.json`. | `0` |
 | `--in-place` | | Run workers directly in workspace instead of Git worktrees. | `false` (isolated worktrees) |
 | `--run-id <uuid>` | | Explicit UUID for the run (must be unique). | Auto-generated UUID |
@@ -180,6 +185,7 @@ Lists models available to an agent CLI.
 handoff models codex         # List models discovered through codex CLI
 handoff models agy           # List models discovered through antigravity (agy) CLI
 handoff models claude        # List models and aliases for claude CLI
+handoff models gemini        # List models from `gemini models -o json`
 handoff models agy --refresh # Force cache refresh
 ```
 
@@ -213,6 +219,8 @@ handoff ui --port 9000       # Starts server on custom port
 | `OPENAI_API_KEY` | Passed automatically to `codex` subprocesses. |
 | `GOOGLE_API_KEY` / `GEMINI_API_KEY` | Passed automatically to `agy` subprocesses. |
 | `ANTHROPIC_API_KEY` | Passed automatically to `claude` subprocesses. |
+| `GEMINI_API_KEY` / `GOOGLE_API_KEY` / `GOOGLE_APPLICATION_CREDENTIALS` / `GOOGLE_CLOUD_ACCESS_TOKEN` | Passed automatically to `gemini` subprocesses. |
+| `GOOGLE_CLOUD_PROJECT` / `GOOGLE_CLOUD_LOCATION` | Required by `gemini` with Vertex AI auth (or `GOOGLE_API_KEY` for express mode); checked before planning. |
 | `PYTHONPYCACHEPREFIX` | Controls Python bytecode cache path (recommended: `/private/tmp/orch_poc-pycache` if default directory is restricted). |
 
 ---

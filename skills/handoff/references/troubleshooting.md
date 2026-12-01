@@ -78,6 +78,7 @@ When a run fails, all diagnostic data is preserved in `.handoff/runs/<run-id>/`:
 - **Codex**: Requires `OPENAI_API_KEY` or authenticated `codex login`.
 - **Antigravity (`agy`)**: Requires `GOOGLE_API_KEY` or `GEMINI_API_KEY`.
 - **Claude Code**: Requires `ANTHROPIC_API_KEY` or authenticated `claude login`.
+- **Gemini CLI**: Uses `security.auth.selectedType` in `~/.gemini/settings.json`. With `vertex-ai` it needs `GOOGLE_CLOUD_PROJECT` and `GOOGLE_CLOUD_LOCATION` (environment, `~/.gemini/.env`, or `--gemini-project` / `--gemini-location`) plus Application Default Credentials (`gcloud auth application-default login`) or `GOOGLE_APPLICATION_CREDENTIALS`.
 - **Custom Environment Variables**: If your workers require additional environment variables, declare them using:
   ```sh
   export HANDOFF_PASSTHROUGH_ENV="MY_CUSTOM_VAR,ANOTHER_VAR"

@@ -1,7 +1,7 @@
 ---
 name: handoff
 description: >-
-  Orchestrate multi-agent CLI workflows using the handoff CLI tool (Codex, Antigravity, Claude Code).
+  Orchestrate multi-agent CLI workflows using the handoff CLI tool (Codex, Antigravity, Claude Code, Gemini CLI).
   Trigger ONLY when the user explicitly requests using the handoff CLI or tool (e.g. `handoff`,
   `handoff start`, `handoff run`, or explicit reference to the handoff tool/CLI). Do NOT trigger
   solely based on conversational use of the verb "handoff", "hand off", or "delegate". Also use for
@@ -13,7 +13,7 @@ metadata:
 
 # CLI Agent Handoff
 
-`handoff` coordinates multi-agent workflows across **Codex**, **Antigravity (`agy`)**, and **Claude Code**.
+`handoff` coordinates multi-agent workflows across **Codex**, **Antigravity (`agy`)**, **Claude Code**, and **Gemini CLI (`gemini`)**.
 
 A **Lead** agent formulates an independent execution plan (`plan.json`) with 1–4 worker assignments and exits. A detached Python supervisor then launches 1–4 worker CLI processes concurrently in isolated Git worktrees, collects structured results (`worker.schema.json`), integrates commits in worker-number order, and starts a fresh read-only **Lead Review** in the integration worktree. No lead model request runs while workers are active, saving tokens and compute.
 
@@ -90,6 +90,7 @@ handoff cancel [run-id]
 handoff models codex
 handoff models agy
 handoff models claude
+handoff models gemini
 handoff cache clear
 
 # 9. Launch or view local Web UI dashboard (http://127.0.0.1:8765)

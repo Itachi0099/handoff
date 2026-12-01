@@ -25,7 +25,7 @@ else
 fi
 
 # 3. Check Agent CLIs
-for agent in codex agy claude; do
+for agent in codex agy claude gemini; do
     if command -v "$agent" >/dev/null 2>&1; then
         version=$("$agent" --version 2>&1 | head -n 1 || echo "unknown")
         echo "✓ Agent '$agent': installed ($version)"
