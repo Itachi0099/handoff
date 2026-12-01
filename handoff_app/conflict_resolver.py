@@ -305,10 +305,15 @@ def resolve_merge_conflict(
     timeout: int = 3600,
     cancel_path: Path | str | None = None,
     schema: Path | None = None,
-    role: str = "follower",
+    role: str = "resolver",
+    options: dict | None = None,
     **kwargs,
 ) -> str:
     """Resolve a genuine merge conflict for worker in worktree.
+
+    The resolver is the run's leader agent. It returns file contents as structured output and
+    handoff writes them, so it runs read-only (any role other than "follower"). options are the
+    run's per-agent CLI options (agy_safe, gemini_project, ...), the same every other call gets.
 
     Returns the new HEAD commit SHA on success.
     On any failure, aborts the merge, cleans worktree, and raises ConflictResolutionError.
@@ -365,6 +370,7 @@ def resolve_merge_conflict(
                 role=role,
                 timeout=timeout,
                 cancel_path=cancel_path,
+                options=options,
             )
         except Exception as exc:
             raise AgentResolutionError(f"Agent CLI error: {exc}") from exc

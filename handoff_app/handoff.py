@@ -569,7 +569,8 @@ def integrate_changes(run, state, base, aggregate):
                                              for w in completed],
                                       resolver_agent=state.get("leader"),
                                       resolver_model=state.get("leader_model"),
-                                      resolver_effort=state.get("leader_effort"))
+                                      resolver_effort=state.get("leader_effort"),
+                                      **agent_options(state))
     patch = isolation.export_patch(base, integration["head"], run / "final.patch")
     excluded = [w["id"] for w in aggregate["workers"] if w not in completed]
     integration.update(final_patch=patch["patch"], shortstat=patch["shortstat"],

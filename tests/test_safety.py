@@ -100,6 +100,7 @@ class ScopeHarness(unittest.TestCase):
             patch.start()
         self.reviews = []
         self.options_seen = []
+        self.resolver_roles = []
 
     def tearDown(self):
         for patch in reversed(self.patches):
@@ -127,9 +128,13 @@ class ScopeHarness(unittest.TestCase):
              options=None, **_):
         self.options_seen.append((role, options))
         log.write_text("")
+        if "resolving a Git three-way merge conflict" in prompt:
+            self.resolver_roles.append(role)
+            return None, {"resolved_files": [{"path": "a.txt", "content": "merged\n"}]}
         if role == "follower":
             name = "extra.txt" if "reviewer requires" in prompt else prompt.split("write ", 1)[1].split()[0]
-            (Path(workspace) / name).write_text("x\n")
+            # Content differs per worktree, so two workers writing one file conflict.
+            (Path(workspace) / name).write_text(f"x from {Path(workspace).name}\n")
             return None, {"summary": "done"}
         verdict = self.reviews.pop(0) if self.reviews else "approve"
         return None, {"verdict": verdict, "summary": verdict, "findings": [],
@@ -168,10 +173,15 @@ class IntegrationScopeTests(ScopeHarness):
     def test_agy_options_reach_every_agent_call(self):
         settings = self.tmp / "rules.json"
         settings.write_text("{}")
-        run = self.start(["a.txt"], agy_safe=True, agy_settings=str(settings))
-        self.supervise(run)
+        # Two workers write a.txt differently, so integration calls the conflict resolver.
+        run = self.start(["a.txt", "a.txt"], agy_safe=True, agy_settings=str(settings))
+        state = self.supervise(run)
+        self.assertEqual(state["changes"]["merged_with_resolution"], ["w02"])
         expected = {"agy_safe": True, "agy_settings": str(settings)}
-        self.assertEqual([options for _, options in self.options_seen], [expected, expected])
+        self.assertEqual(len(self.resolver_roles), 1)
+        self.assertNotEqual(self.resolver_roles[0], "follower")  # resolver is read-only
+        self.assertEqual(len(self.options_seen), 4)  # 2 workers, resolver, review
+        self.assertEqual([options for _, options in self.options_seen], [expected] * 4)
 
     def test_launch_refuses_scope_in_place_and_missing_settings(self):
         with self.assertRaisesRegex(ValueError, "worktree isolation"), \

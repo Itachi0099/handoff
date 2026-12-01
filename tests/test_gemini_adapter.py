@@ -430,7 +430,7 @@ class GeminiLaunchTests(unittest.TestCase):
             patch.stop()
         self.temp.cleanup()
 
-    def start(self, workers, **options):
+    def start(self, workers, leader="claude", **options):
         plan = self.tmp / "plan.json"
         plan.write_text(json.dumps({"workers": [
             {"title": f"t{i}", "worker_prompt": f"write {name}", "success_criterion": "c"}
@@ -444,7 +444,7 @@ class GeminiLaunchTests(unittest.TestCase):
              mock.patch.object(handoff.run_control, "record_owner"), \
              mock.patch.object(handoff.agent_cli, "preflight_gemini_auth") as auth, \
              contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            handoff.start("task", len(workers), self.ws, "claude", "gemini", "m", "m",
+            handoff.start("task", len(workers), self.ws, leader, "gemini", "m", "m",
                           plan_file=str(plan), **options)
         self.auth = auth
         return next((self.ws / ".handoff/runs").iterdir())
@@ -453,9 +453,11 @@ class GeminiLaunchTests(unittest.TestCase):
              options=None, **_):
         self.calls.append((agent, role, options))
         log.write_text("")
+        if "resolving a Git three-way merge conflict" in prompt:
+            return None, {"resolved_files": [{"path": "a.txt", "content": "merged\n"}]}
         if role == "follower":
             name = prompt.split("write ", 1)[1].split()[0]
-            (Path(workspace) / name).write_text("x\n")
+            (Path(workspace) / name).write_text(f"x from {Path(workspace).name}\n")
             return None, dict(WORKER_RESULT)
         return None, {"verdict": "approve", "summary": "ok", "findings": [],
                       "required_changes": [], "changed_files": []}
@@ -483,14 +485,21 @@ class GeminiLaunchTests(unittest.TestCase):
     def test_gemini_options_reach_every_agent_call_and_preflight(self):
         policy = self.tmp / "rules.toml"
         policy.write_text("")
-        run = self.start(["a.txt"], gemini_safe=True, gemini_policy=str(policy),
-                         gemini_project="proj-1", gemini_location="us-central1")
+        # Two workers write a.txt differently; the leader (gemini here) resolves the conflict.
+        run = self.start(["a.txt", "a.txt"], leader="gemini", gemini_safe=True,
+                         gemini_policy=str(policy), gemini_project="proj-1",
+                         gemini_location="us-central1")
         self.auth.assert_called_once_with(self.ws, {"gemini_project": "proj-1",
                                                     "gemini_location": "us-central1"})
-        self.supervise(run)
+        state = self.supervise(run)
+        self.assertEqual(state["changes"]["merged_with_resolution"], ["w02"])
         expected = {"gemini_safe": True, "gemini_policy": str(policy),
                     "gemini_project": "proj-1", "gemini_location": "us-central1"}
-        self.assertEqual([options for _, _, options in self.calls], [expected, expected])
+        self.assertEqual(len(self.calls), 4)  # 2 workers, resolver, review
+        self.assertEqual([options for _, _, options in self.calls], [expected] * 4)
+        resolver = self.calls[2]
+        self.assertEqual(resolver[0], "gemini")
+        self.assertNotEqual(resolver[1], "follower")
 
     def test_launch_validation(self):
         cases = [({"follower_effort": "high"}, "no reasoning-effort option"),
