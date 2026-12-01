@@ -1,0 +1,147 @@
+# Learnings integration
+
+Ideas taken from five reference orchestrators and built into handoff, in the owner's priority
+order. Target flow: Claude plans, Antigravity (`agy`) builds with no prompts, Claude reviews the
+diff and applies it to a local branch.
+
+## Architecture map (before this work)
+
+```text
+handoff start ──► agent_cli.run(leader, read-only)  ──► plan.json      (handoff.start)
+      │            spawns detached `handoff supervise` and, with --on-complete, `handoff wait`
+      ▼
+supervise ──► isolation.prepare_base + add_worktree ×N            (handoff._supervise)
+          ──► ThreadPool: run_worker ×N ──► agent_cli.run(follower) in its worktree
+          │                             ──► verifier.run_verification (exit code recorded)
+          │                             ──► isolation.commit_worker + export_patch
+          ──► integrate_changes ──► isolation.integrate (merge --no-ff, optional AI resolver)
+          ──► verifier on the integration worktree ──► verification.json
+          ──► agent_cli.run(leader, role=review) ──► final.txt (free text)
+          ──► state.json terminal ──► completion.record ──► completion.json
+handoff wait     polls state.json every 10 s in Python, prints one JSON event, runs callback
+handoff apply    isolation.apply_patch(final.patch) onto the user's tree (clean, then 3-way)
+worker_retry     retry/resume one worker, then finalize_run (a copy of the supervisor tail)
+webui            stdlib HTTP server on 127.0.0.1, Host check, SSE snapshot stream, actions
+journal          append-only journal.jsonl of step boundaries
+run_control      owner lock, supervisor.json heartbeat, cancel flag, orphan killing
+```
+
+State lives in `<workspace>/.handoff/runs/<id>/`. `state.json` is the source of truth and is
+written under an owner lock by `handoff.save`.
+
+## What is taken, from where, and why
+
+### Augani_agent-orchestrator (MIT)
+
+- Taken: coordinator-replay cost model. A long-lived coordinator woken repeatedly is the dominant
+  cost, so the leader should wait once and resume from a compact checkpoint. Becomes
+  `handoff summary` and the `summary` block in `completion.json`.
+- Taken: desktop notifications for completion and failure, passing text to `osascript` as argv
+  (never interpolated into AppleScript) and carrying no task or repository content.
+  Reimplemented, not copied.
+- Taken: per-run path allow/deny rules and a changed-file limit checked after the worker exits.
+- Taken: an Antigravity profile without `--dangerously-skip-permissions`, with permission rules
+  supplied through settings instead.
+- Rejected: plans, checklist items, executor pools and Terra fallback. Handoff already has one plan
+  per run, and pool routing adds state the owner's flow does not need.
+- Rejected for now: the worker question channel (priority 5).
+
+### andyyaro_orkestra (Apache-2.0)
+
+- Taken: "intelligence proposes, determinism disposes". The supervisor's own verify exit codes are
+  the truth; a worker's claim has no effect. Handoff already did this for one command; this work
+  adds several commands, each with its own recorded exit code.
+- Taken: an independent reviewer that can differ from the implementer, with an opt-in rule that
+  refuses a run whose reviewer is the worker agent.
+- Taken: a structured review verdict (`approve` or `request_changes`, findings, required changes).
+- Taken: a bounded repair loop. Verification failure repairs in the same workspace with the failing
+  output fenced as data, not instructions. Review "request changes" hands the required changes back.
+- Rejected: SQLite state, capability probes, token ledger and DAG scheduling. Handoff's JSON files
+  and fixed plan-then-workers shape are simpler and already tested.
+
+### open-mercato_cezar (MIT)
+
+- Taken: check steps with a bounded `onFail` retry, and feeding the failing output into the retried
+  agent's prompt. Same mechanism as Orkestra, so implemented once.
+- Taken: show reported token usage and reported cost only when a CLI reports it. Missing usage is
+  "unavailable", never zero.
+- Rejected: YAML workflows, variants x2/x3, webhooks (priority 5; `--on-complete` already runs any
+  notifier command).
+
+### OrchestratorInc_agent-orchestrator (Apache-2.0)
+
+- Taken: a board whose lanes come from derived status, with "Needs you" on top. Lanes here:
+  Needs you, Working, Done.
+- Rejected: PR, CI and merge lanes. Handoff ends at a local patch, not a pull request.
+
+### harun-yardimci_agentflow (Apache-2.0)
+
+- Looked at the pipeline board idea only. Nothing separate taken; the board above covers it.
+- Rejected: React, MCP server, Slack and Telegram. They need a build step or new dependencies.
+
+## Checklist
+
+### 0. Baseline
+
+- [x] Tests pass explicit model IDs and stub the `agy --help` preflight, so they never call the
+      installed CLI (`agy models` exits 1 on this machine and broke 6 cases before this work).
+
+### 1. Notify the orchestrator instead of having it watch (priority 1)
+
+- [ ] `completion.summary(run)`: status, per-worker result, diffstat, verify, review verdict, scope,
+      repair rounds, patch path, next commands. Small enough to read in one go.
+- [ ] `completion.json` carries the summary; `handoff wait` prints it.
+- [ ] `handoff summary [RUN] [--json]`: the compact checkpoint a leader resumes from.
+- [ ] `handoff wait --format text` for a host that reads command output.
+- [ ] Per-worker completion events in `progress.jsonl`, written for first runs and retries.
+- [ ] `handoff wait --events`: one line per worker completion, then the final event.
+- [ ] Built-in desktop notifier (`--notify`, or `HANDOFF_NOTIFY=1`): osascript, terminal-notifier
+      or notify-send if present, best effort, no new dependency, once per completion.
+- [ ] Claude Code host pattern documented in `skills/handoff/SKILL.md` and `README.md`.
+- [ ] Tests added and passing.
+
+### 2. Web UI revamp (priority 2)
+
+- [ ] Server derives a lane per run (`needs_you`, `working`, `done`) with a reason.
+- [ ] Board view with "Needs you" on top, reachable from the sidebar.
+- [ ] Run view shows gates: verify commands and exit codes, review verdict, scope result, repair
+      rounds, diffstat, path to `final.patch`.
+- [ ] Worker tiles show files changed, diffstat, verify exit code, tokens, reported cost.
+- [ ] Apply, dry-run, discard, cancel and retry controls kept.
+- [ ] Still bound to 127.0.0.1 with the Host check; light and dark both styled.
+- [ ] Tests added and passing.
+
+### 3. Stronger gates (priority 3)
+
+- [ ] `--verify-cmd` repeatable; each command's exit code recorded; all must pass.
+- [ ] A user-supplied verify command runs through `/bin/sh -c`, so the README's
+      `cd backend && bun test` example works (it could not under `shlex.split`).
+- [ ] `--reviewer`, `--reviewer-model`, `--reviewer-effort`; `--independent-review` refuses a
+      reviewer that is the worker agent.
+- [ ] Structured review verdict (`schemas/review.schema.json`), rendered into `final.txt`.
+- [ ] `--repair-rounds N` (0 to 3, default 0): worker-level repair on verify failure, run-level
+      repair on integration verify failure or a "request changes" verdict.
+- [ ] Tests added and passing.
+
+### 4. Safety for unattended workers (priority 4)
+
+- [ ] `--allow-path`, `--deny-path` (repeatable globs) and `--max-changed-files N`, checked per
+      worker before integration and on any repair commit. Violators are excluded and reported.
+- [ ] `--agy-safe` drops `--dangerously-skip-permissions`; `--agy-settings PATH` passes
+      `--settings PATH` so permission rules can be supplied.
+- [ ] Tests added and passing.
+
+### 5. Lower priority (only if 1 to 4 are solid)
+
+- [ ] Worker question channel.
+- [ ] Token budget per agent.
+- [ ] Webhook notifier.
+
+## Test log
+
+| Change | Command | Time | Result |
+| --- | --- | --- | --- |
+| Baseline, before any change | `python3 -m unittest discover -s tests` | 30.4 s | 176 run, 1 error (import of `test_supervisor_e2e` calls `agy models`), 1 skipped |
+| Baseline, before any change | `python3 tests/test_run_control.py` | 18.4 s | 5 FAIL, all `agy models` or a planning interrupt |
+| After test fix | `python3 tests/test_run_control.py` | 3.8 s | all ok |
+| After test fix | `python3 tests/test_supervisor_e2e.py` | 1.2 s | exit 0, workers 01-03 completed, 04 crashes by design |
