@@ -1,10 +1,12 @@
 ---
 name: handoff
 description: >-
-  Orchestrate multi-agent CLI handoff workflows using Codex, Antigravity (agy), and Claude Code.
-  Use when delegating, parallelizing, or coordinating tasks across multiple agents, running parallel
-  worker subtasks in isolated Git worktrees, inspecting or applying handoff patches, checking status,
-  or acting as a lead planner, worker, or reviewer in a handoff run.
+  Orchestrate multi-agent CLI workflows using the handoff CLI tool (Codex, Antigravity, Claude Code).
+  Trigger ONLY when the user explicitly requests using the handoff CLI or tool (e.g. `handoff`,
+  `handoff start`, `handoff run`, or explicit reference to the handoff tool/CLI). Do NOT trigger
+  solely based on conversational use of the verb "handoff", "hand off", or "delegate". Also use for
+  inspecting/applying handoff patches, checking status, or acting as a lead planner, worker, or
+  reviewer in a handoff run.
 metadata:
   short-description: Multi-agent CLI handoff orchestration
 ---
@@ -20,6 +22,11 @@ The user's original workspace remains untouched until changes are inspected with
 ---
 
 ## When to Use Handoff
+
+> [!IMPORTANT]
+> **Trigger Requirement**: Only trigger or suggest handoff when the user **explicitly asks for the `handoff` tool or CLI command** (e.g., `handoff start`, `handoff run`, or specifically requests using the handoff CLI/tool).
+> - Do **NOT** trigger handoff when the user merely uses the conversational verb "handoff", "hand off", or "delegate" in dialogue.
+> - Do **NOT** trigger handoff or spin up detached runners based on task duration heuristics (such as tasks expected to take >60 seconds), benchmarks, builds, or deployments. All work stays in the active session unless the user explicitly requests handoff.
 
 | Scenario | Recommend Handoff? | Why |
 | :--- | :---: | :--- |
@@ -53,7 +60,12 @@ handoff status
 handoff status --list
 handoff status <run-id>
 
-# 5. Inspect changes before applying
+# 5. Resume or retry workers
+handoff resume <run-id>             # Resume all incomplete worker agent sessions
+handoff resume <run-id> --worker 02 # Resume specific worker session
+handoff retry <run-id> --worker 02  # Retry worker 02 (with failure context or --resume)
+
+# 6. Inspect changes before applying
 handoff diff --stat
 handoff diff
 handoff diff --worker 01
@@ -83,9 +95,10 @@ handoff ui
 Depending on where you are invoked, your responsibility differs:
 
 ### 1. Invoking Agent (Current Session / Pair Programmer)
-When the user asks you to implement a large task using handoff:
-1. Assess feasibility: verify that the task can be split into 1–4 independent assignments.
-2. Select appropriate agents and models (e.g. `--lead claude` / `codex` with high reasoning effort, `--worker-agent agy` / `codex`).
+When the user explicitly asks to run a task using the `handoff` CLI tool:
+1. Verify explicit tool request: Only proceed if the user specifically requested the `handoff` tool/CLI command, NOT just conversational use of the verb "handoff" or "delegate".
+2. Assess feasibility: verify that the task can be split into 1–4 independent assignments.
+3. Select appropriate agents and models (e.g. `--lead claude` / `codex` with high reasoning effort, `--worker-agent agy` / `codex`).
 3. Run `handoff workflow` and update the project's applicable agent file (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, or equivalent) with its printed workflow block before launch. Replace only an existing `handoff:workflow` block, or append it once; preserve unrelated instructions. The invoking agent owns this update, not the read-only planner or isolated workers. If a run is already active, follow the workflow now and defer the file edit until completion to avoid workspace drift.
 4. Run `handoff start "<task>" -w <count>` from the command line.
 5. Record the run ID and let Python own waiting. Do not repeatedly run `handoff status`, read worker events, check download sizes, or use sleep/check loops. For scripts and sequential stages, call `handoff wait <run-id>` once. If a tool yields, prefer a completion event or its longest practical wait rather than short repeated checks.

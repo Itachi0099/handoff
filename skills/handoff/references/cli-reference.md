@@ -87,6 +87,28 @@ handoff status --list        # List recent runs across the workspace
 
 ---
 
+### `handoff resume`
+Resumes interrupted, timed-out, or failed worker agent sessions and re-triggers review. Uses the existing conversation/thread ID and worktree files where the worker left off.
+
+```sh
+handoff resume <run-id>                   # Resume all incomplete workers and re-review
+handoff resume <run-id> --worker 02       # Resume a specific worker session
+handoff resume <run-id> --timeout 4500    # Custom resume timeout in seconds
+```
+
+---
+
+### `handoff retry`
+Reruns a failed or timed-out worker and re-triggers review.
+
+```sh
+handoff retry <run-id> --worker 02                 # Restart with previous failure diagnostics
+handoff retry <run-id> --worker 02 --resume        # Resume existing agent session (full resume)
+handoff retry <run-id> --worker 02 --without-context # Clean worktree restart without failure context
+```
+
+---
+
 ### `handoff diff`
 Inspects code changes produced by the workers.
 
@@ -214,6 +236,7 @@ All artifacts for a run are written under:
 | Phase | Default Timeout | Behavior on Timeout |
 | :--- | :---: | :--- |
 | **Planning Phase** | 900s (15 min) | Supervisor marks run `failed` ("planning timeout"). |
-| **Worker Execution** | 1800s (30 min) | Worker process is killed; marked `failed` in `aggregate.json`. |
+| **Worker Execution** | 3600s (60 min / 1 hr) | Worker process is killed; marked `failed` in `aggregate.json`. |
+| **Worker Retry** | 4500s (75 min / 1 hr 15 min) | Retried worker process is killed; marked `failed` in `aggregate.json`. |
 | **Integration Setup** | 900s (15 min) | Worktree preparation aborted. |
 | **Review Phase** | 900s (15 min) | Review process killed; marked `failed`. |

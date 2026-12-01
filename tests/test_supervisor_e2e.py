@@ -16,7 +16,7 @@ sh("git", "add", "-A"); sh("git", "commit", "-qm", "init")
 calls = []
 
 def fake_run(agent, model, effort, workspace, prompt, schema, log, session_id=None, role="leader",
-             add_dirs=(), timeout=1800, cancel_path=None, metadata=None):
+             add_dirs=(), timeout=3600, cancel_path=None, metadata=None):
     calls.append({"role": role, "cwd": str(workspace), "add_dirs": list(map(str, add_dirs)), "resume": bool(session_id)})
     log.write_text(json.dumps({"type": "item.completed", "item": {"type": "command_execution"}}) + "\n" if role == "leader" else "")
     if role == "leader":

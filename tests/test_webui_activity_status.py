@@ -19,6 +19,8 @@ const data = {
   workers: [
     {id: 'done', status: 'completed'},
     {id: 'failed', status: 'failed'},
+    {id: 'timeout', status: 'timed_out'},
+    {id: 'failed_timeout', status: 'failed', error: 'process timed out after 3600s'},
     {id: 'waiting', status: 'pending'},
     {id: 'busy', status: 'running'},
   ],
@@ -27,6 +29,8 @@ assert.equal(activityStatus(data, 'plan', true), 'Completed');
 assert.equal(activityStatus(data, 'resume', true), 'Pending');
 assert.equal(activityStatus(data, 'worker:done', true), 'Completed');
 assert.equal(activityStatus(data, 'worker:failed', true), 'Failed');
+assert.equal(activityStatus(data, 'worker:timeout', true), 'Timed out');
+assert.equal(activityStatus(data, 'worker:failed_timeout', true), 'Timed out');
 assert.equal(activityStatus(data, 'worker:waiting', true), 'Pending');
 assert.equal(activityStatus(data, 'worker:busy', true), 'Live');
 assert.equal(activityStatus(data, 'worker:busy', false), 'Reconnecting');

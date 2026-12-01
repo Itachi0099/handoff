@@ -30,14 +30,15 @@ if not (ROOT / "schemas").is_dir():
     ROOT = Path(sys.prefix) / "share" / "handoff"
 DEFAULTS = {"leader": "codex", "follower": "agy"}
 DEFAULT_PLAN_TIMEOUT = 900
-DEFAULT_WORKER_TIMEOUT = 1800
+DEFAULT_WORKER_TIMEOUT = 3600
+DEFAULT_RETRY_TIMEOUT = 4500
 DEFAULT_REVIEW_TIMEOUT = 900
 DEFAULT_SETUP_TIMEOUT = 900
 REGISTRY = Path.home() / ".local" / "state" / "codex-antigravity" / "runs.jsonl"
 DASHBOARD_URL = "http://127.0.0.1:8765"
 ACTIVE_STATUSES = ("launching", "planning", "delegated", "preparing", "workers_running",
                    "merging", "resuming")
-TERMINAL_STATUSES = ("completed", "completed_with_errors", "failed", "cancelled")
+TERMINAL_STATUSES = ("completed", "completed_with_errors", "failed", "timed_out", "cancelled")
 # No leading "-" (would read as a CLI flag), whitespace, quotes or backslashes.
 MODEL_VALUE = re.compile(r"[^\s\-\"'\\][^\s\"'\\]{0,199}")
 EFFORT_VALUE = re.compile(r"[a-z][a-z0-9_-]{0,31}")
@@ -212,6 +213,7 @@ def start(task, count, workspace=None, leader=None, follower=None,
         synthetic_event = {
             "stage": "plan",
             "at": time.time(),
+            "usage": {"total_tokens": 0},
             "item": {
                 "type": "agent_message",
                 "text": f"Plan loaded from pre-existing document: {len(workers)} worker assignment(s) ready. Planning skipped."
@@ -320,7 +322,8 @@ def launch_completion_waiter(run, command):
 
 
 def run_worker(run, assignment, worker_id, agent, model, effort, workspace, base=None,
-               source_workspace=None, timeout=1800, verify_cmd=None):
+               source_workspace=None, timeout=DEFAULT_WORKER_TIMEOUT, verify_cmd=None,
+               session_id=None, resume=False):
     """workspace is the directory the worker runs in: its worktree cwd, or the real
     workspace for in-place runs. base is the isolation.Base for worktree runs."""
     directory = run / "workers" / worker_id
@@ -334,29 +337,38 @@ def run_worker(run, assignment, worker_id, agent, model, effort, workspace, base
             assignment_prompt = assignment_prompt.replace(original, str(workspace))
     started_at = time.time()
     journal.record_step(run, "WORKER_EXEC", "STARTED", worker_id=worker_id)
-    prompt = (assignment_prompt + "\n\nWork only in this directory: "
-              f"{workspace}. File paths in the assignment are relative to it. You may edit "
-              "files here to complete the assignment. Do not read or modify files outside it. "
-              + ("Do not run git commit, checkout, reset, stash, merge or rebase; your changes "
-                 "are captured automatically when you finish. " if base else "") +
-              "Return a concise structured result. Include changed file paths and what was "
-              "done in recommended_changes. Use empty lists for fields that do not apply. "
-              + completion.WAIT_POLICY + " Required commands must finish and be validated "
-              "before returning your result; do not detach them and report success early.")
+    if resume and session_id:
+        prompt = (f"Continue and complete your assignment. Your previous session in this directory ({workspace}) "
+                  "ended before completion. Inspect your current workspace files and git status, continue "
+                  "implementing the assignment, run and validate any tests, and return your final structured "
+                  f"result adhering to the schema.\n\nOriginal task: {assignment.get('title')}\n"
+                  f"Success criterion: {assignment.get('success_criterion')}\n"
+                  + completion.WAIT_POLICY)
+    else:
+        prompt = (assignment_prompt + "\n\nWork only in this directory: "
+                  f"{workspace}. File paths in the assignment are relative to it. You may edit "
+                  "files here to complete the assignment. Do not read or modify files outside it. "
+                  + ("Do not run git commit, checkout, reset, stash, merge or rebase; your changes "
+                     "are captured automatically when you finish. " if base else "") +
+                  "Return a concise structured result. Include changed file paths and what was "
+                  "done in recommended_changes. Use empty lists for fields that do not apply. "
+                  + completion.WAIT_POLICY + " Required commands must finish and be validated "
+                  "before returning your result; do not detach them and report success early.")
     (directory / "prompt.txt").write_text(prompt + "\n")
     try:
         metadata = {}
-        _, result = agent_cli.run(agent, model, effort, workspace, prompt,
-                                   ROOT / "schemas" / "worker.schema.json", directory / "events.jsonl",
-                                   role="follower", timeout=timeout,
-                                   cancel_path=run_control.cancel_path(run), metadata=metadata)
+        thread_id, result = agent_cli.run(agent, model, effort, workspace, prompt,
+                                          ROOT / "schemas" / "worker.schema.json", directory / "events.jsonl",
+                                          session_id=session_id,
+                                          role="follower", timeout=timeout,
+                                          cancel_path=run_control.cancel_path(run), metadata=metadata)
         if metadata.get("raw_event"):
             save(directory / "raw.json", metadata["raw_event"])
         record = {"id": worker_id, "title": assignment["title"], "status": "completed",
                   "success_criterion": assignment["success_criterion"],
                   "agent": agent, "model": model, "result": result,
                   "usage": metadata.get("usage", {}),
-                  "conversation_id": metadata.get("conversation_id"),
+                  "conversation_id": metadata.get("conversation_id") or thread_id or session_id,
                   "started_at": started_at, "finished_at": time.time()}
         if (directory / "events.jsonl").is_file():
             events = []
@@ -383,6 +395,7 @@ def run_worker(run, assignment, worker_id, agent, model, effort, workspace, base
         record = {"id": worker_id, "title": assignment["title"], "status": "failed",
                   "agent": agent, "model": model,
                   "success_criterion": assignment["success_criterion"], "error": str(exc),
+                  "conversation_id": metadata.get("conversation_id") or session_id,
                   "started_at": started_at, "finished_at": time.time()}
     if base:
         try:
@@ -505,15 +518,18 @@ def _supervise(run, state):
         aggregate = {"task": state["task"],
                      "workers": [results[f"{i:02d}"] for i in range(1, len(assignments) + 1)]}
         worker_errors = [f"Worker {w['id']}: {w.get('error', 'failed')}"
-                         for w in aggregate["workers"] if w["status"] == "failed"]
+                         for w in aggregate["workers"] if w["status"] in ("failed", "timed_out")]
         if worker_errors:
             state["error"] = "\n".join(worker_errors)
         save(run / "aggregate.json", aggregate)
         if not any(w["status"] == "completed" for w in aggregate["workers"]):
-            state.update(status="failed", completed_at=time.time(),
+            all_timed_out = all(w["status"] == "timed_out" for w in aggregate["workers"])
+            state.update(status="timed_out" if all_timed_out else "failed",
+                         completed_at=time.time(),
                          workers_finished_at=time.time(),
-                         error="Zero successful workers; no implementation was integrated.\n"
-                               + "\n".join(worker_errors))
+                         error=("Zero successful workers (timed out).\n" if all_timed_out
+                                else "Zero successful workers; no implementation was integrated.\n")
+                                + "\n".join(worker_errors))
             state["changes"] = {"state": "none", "merged": [], "conflicts": [],
                                 "excluded_failed_workers": list(results)}
             state["final"] = state["error"]
@@ -992,6 +1008,25 @@ Use handoff status <run-id> to inspect errors; failed worktrees are kept.""",
     retry_parser.add_argument("-w", "--worker", required=True, help="worker ID, e.g. 01, 02")
     retry_parser.add_argument("--without-context", action="store_true",
                               help="restart worker without previous failure context (clean worktree)")
+    retry_parser.add_argument("--resume", action="store_true",
+                              help="resume existing worker agent session instead of starting a new session")
+    retry_parser.add_argument("--timeout", type=int, default=DEFAULT_RETRY_TIMEOUT,
+                              help=f"worker retry timeout in seconds (default: {DEFAULT_RETRY_TIMEOUT})")
+
+    resume_parser = commands.add_parser(
+        "resume",
+        help="resume interrupted, timed-out, or failed worker agent sessions and re-trigger review",
+        epilog="""examples:
+  handoff resume 1eada087
+  handoff resume 1eada087 --worker 02
+  handoff resume 1eada087 --timeout 3600""",
+        formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    resume_parser.add_argument("run", help="path or ID of the run directory")
+    resume_parser.add_argument("-w", "--worker", default=None,
+                               help="worker ID, e.g. 01, 02 (resumes all incomplete workers if omitted)")
+    resume_parser.add_argument("--timeout", type=int, default=DEFAULT_RETRY_TIMEOUT,
+                               help=f"worker resume timeout in seconds (default: {DEFAULT_RETRY_TIMEOUT})")
 
     supervise_parser = commands.add_parser(
         "supervise",
@@ -1179,8 +1214,25 @@ Completion does not certify that the task succeeded; inspect the results and dif
         try:
             run = resolve_run(args.run)
             from . import worker_retry
-            worker_retry.retry_worker(run, args.worker, with_context=not args.without_context)
-            print(f"Worker {args.worker} retried successfully.")
+            worker_retry.retry_worker(run, args.worker, with_context=not args.without_context,
+                                      timeout=args.timeout, resume=getattr(args, "resume", False))
+            verb = "resumed" if getattr(args, "resume", False) else "retried"
+            print(f"Worker {args.worker} {verb} successfully.")
+        except Exception as exc:
+            parser.error(str(exc))
+    elif args.command == "resume":
+        try:
+            run = resolve_run(args.run)
+            from . import worker_retry
+            res = worker_retry.resume_run(run, worker_id=args.worker, timeout=args.timeout)
+            if args.worker:
+                print(f"Worker {args.worker} resumed successfully.")
+            else:
+                resumed = res.get("resumed_workers", [])
+                if resumed:
+                    print(f"Workers {', '.join(resumed)} resumed successfully.")
+                else:
+                    print("No workers required resumption. Run finalized.")
         except Exception as exc:
             parser.error(str(exc))
     elif args.command == "models":

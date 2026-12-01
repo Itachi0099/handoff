@@ -375,7 +375,7 @@
     .eyebrow { font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--eyebrow-color); }
     .pill { display:inline-block; flex:none; border-radius:4px; padding:3px 7px; background:var(--pill-bg); color:var(--pill-color); font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.03em; }
     .pill.completed { background:var(--pill-completed-bg); color:var(--pill-completed-color); }
-    .pill.failed,.pill.completed_with_errors { background:var(--pill-failed-bg); color:var(--pill-failed-color); }
+    .pill.failed,.pill.completed_with_errors,.pill.timed_out { background:var(--pill-failed-bg); color:var(--pill-failed-color); }
     .pill.planning,.pill.delegated,.pill.workers_running,.pill.resuming,.pill.running,.pill.launching { background:var(--pill-running-bg); color:var(--pill-running-color); }
     .run .pill { font-size:9px; padding:2px 5px; }
     .hero { border-bottom:1px solid var(--line); padding-bottom:8px; margin-bottom:17px; }
@@ -599,7 +599,7 @@
     }
     .stage-status { display:inline-flex; align-items:center; gap:4px; font-size:12px; font-weight:600; }
     .stage-status.completed { color:var(--green); }
-    .stage-status.failed,.stage-status.completed_with_errors,.stage-status.error { color:#fff; background:var(--red); padding:2px 7px; border-radius:4px; font-weight:700; }
+    .stage-status.failed,.stage-status.completed_with_errors,.stage-status.error,.stage-status.timed_out { color:#fff; background:var(--red); padding:2px 7px; border-radius:4px; font-weight:700; }
     .stage-status.planning,.stage-status.running,.stage-status.launching,.stage-status.resuming,.stage-status.workers_running { color:var(--blue); }
     .stage-status.pending { color:var(--muted); }
     .stage-status .status-icon { font-weight:700; }
@@ -851,12 +851,19 @@
       }}catch(_error){}
       return value;
     }
-    function badge(status){return el('span','pill '+(status||''),(status||'unknown').replaceAll('_',' '));}
-    function stageStatus(status){
+    function badge(status){
+      const isTimeout = status==='timed_out'||status==='timed out';
+      const label = isTimeout ? 'Timed out' : (status||'unknown').replaceAll('_',' ');
+      return el('span','pill '+(isTimeout?'timed_out':status||''),label);
+    }
+    function stageStatus(status, error){
       const norm=(status||'pending').toLowerCase();
-      const wrap=el('span','stage-status '+norm);
+      const isTimeout = norm==='timed_out' || norm==='timed out' || (typeof error==='string' && /timed\s*out/i.test(error));
+      const wrap=el('span','stage-status '+(isTimeout?'timed_out':norm));
       if(norm==='completed'){
         wrap.append(el('span','status-icon','✓'),document.createTextNode(' Completed'));
+      }else if(isTimeout){
+        wrap.append(el('span','status-icon','⏱'),document.createTextNode(' Timed out'));
       }else if(norm==='failed'||norm==='completed_with_errors'||norm==='error'){
         wrap.append(el('span','status-icon','✕'),document.createTextNode(' Failed'));
       }else if(norm==='running'||norm==='planning'||norm==='launching'||norm==='resuming'||norm==='workers_running'){
@@ -1170,7 +1177,7 @@
       dialog.setAttribute('aria-labelledby', 'retry-modal-title');
 
       const header = el('div', 'modal-header');
-      header.append(el('h3', '', 'Retry Worker ' + worker.id));
+      header.append(el('h3', '', 'Resume / Retry Worker ' + worker.id));
       const closeBtn = el('button', 'modal-close-btn', '×');
       closeBtn.type = 'button';
       closeBtn.setAttribute('aria-label', 'Close dialog');
@@ -1186,21 +1193,32 @@
         body.append(errBox);
       }
 
-      body.append(el('p', 'modal-section-label', 'Choose restart mode:'));
+      body.append(el('p', 'modal-section-label', 'Choose execution mode:'));
 
       const optionsWrap = el('div', 'retry-options');
-      let withContext = true;
+      let mode = 'resume';
 
-      const optWith = el('label', 'retry-option selected');
+      const optResume = el('label', 'retry-option selected');
+      const radioResume = el('input');
+      radioResume.type = 'radio';
+      radioResume.name = 'retry-mode';
+      radioResume.value = 'resume';
+      radioResume.checked = true;
+      const contentResume = el('div', 'retry-option-content');
+      const titleResume = el('span', 'retry-option-title', 'Resume agent session ');
+      titleResume.append(el('span', 'badge-recommended', 'Recommended'));
+      const descResume = el('span', 'retry-option-desc', 'Resumes the existing agent session (using conversation/thread ID) where it left off in its worktree, continuing execution and preserving progress.');
+      contentResume.append(titleResume, descResume);
+      optResume.append(radioResume, contentResume);
+
+      const optWith = el('label', 'retry-option');
       const radioWith = el('input');
       radioWith.type = 'radio';
       radioWith.name = 'retry-mode';
       radioWith.value = 'with_context';
-      radioWith.checked = true;
       const contentWith = el('div', 'retry-option-content');
-      const titleWith = el('span', 'retry-option-title', 'Restart with context ');
-      titleWith.append(el('span', 'badge-recommended', 'Recommended'));
-      const descWith = el('span', 'retry-option-desc', 'Keeps modified files in the worktree and provides previous failure diagnostics to the worker so it can resolve the problem.');
+      const titleWith = el('span', 'retry-option-title', 'Restart with context');
+      const descWith = el('span', 'retry-option-desc', 'Starts a new agent turn with previous failure/timeout diagnostics while keeping worktree files.');
       contentWith.append(titleWith, descWith);
       optWith.append(radioWith, contentWith);
 
@@ -1215,18 +1233,19 @@
       contentWithout.append(titleWithout, descWithout);
       optWithout.append(radioWithout, contentWithout);
 
-      radioWith.onchange = () => {
-        withContext = true;
-        optWith.classList.add('selected');
-        optWithout.classList.remove('selected');
-      };
-      radioWithout.onchange = () => {
-        withContext = false;
-        optWithout.classList.add('selected');
-        optWith.classList.remove('selected');
+      const updateMode = (newMode) => {
+        mode = newMode;
+        optResume.classList.toggle('selected', mode === 'resume');
+        optWith.classList.toggle('selected', mode === 'with_context');
+        optWithout.classList.toggle('selected', mode === 'without_context');
+        confirmBtn.textContent = (mode === 'resume') ? 'Resume worker' : 'Restart worker';
       };
 
-      optionsWrap.append(optWith, optWithout);
+      radioResume.onchange = () => updateMode('resume');
+      radioWith.onchange = () => updateMode('with_context');
+      radioWithout.onchange = () => updateMode('without_context');
+
+      optionsWrap.append(optResume, optWith, optWithout);
       body.append(optionsWrap);
 
       const footer = el('div', 'modal-footer');
@@ -1234,27 +1253,32 @@
       cancelBtn.type = 'button';
       cancelBtn.onclick = () => backdrop.remove();
 
-      const confirmBtn = el('button', 'primary', 'Restart worker');
+      const confirmBtn = el('button', 'primary', 'Resume worker');
       confirmBtn.type = 'button';
       confirmBtn.onclick = async () => {
         confirmBtn.disabled = true;
-        confirmBtn.textContent = 'Restarting…';
+        confirmBtn.textContent = (mode === 'resume') ? 'Resuming…' : 'Restarting…';
         try {
+          const payload = {
+            resume: mode === 'resume',
+            with_context: mode !== 'without_context'
+          };
           await json('/api/runs/' + encodeURIComponent(runData.id) + '/workers/' + encodeURIComponent(worker.id) + '/retry', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ with_context: withContext })
+            body: JSON.stringify(payload)
           });
           backdrop.remove();
+          const modeDesc = (mode === 'resume') ? 'session resumed' : (mode === 'with_context' ? 'restart with context' : 'fresh restart');
           actionOutcome = {
             type: 'success',
-            text: 'Worker ' + worker.id + ' restart triggered (' + (withContext ? 'with context' : 'without context') + '). Lead review will automatically re-run upon completion.'
+            text: 'Worker ' + worker.id + ' triggered (' + modeDesc + '). Lead review will automatically re-run upon completion.'
           };
           await refreshRun(runData.id);
         } catch(err) {
           confirmBtn.disabled = false;
-          confirmBtn.textContent = 'Restart worker';
-          alert('Could not retry worker: ' + err.message);
+          confirmBtn.textContent = (mode === 'resume') ? 'Resume worker' : 'Restart worker';
+          alert('Could not execute worker action: ' + err.message);
         }
       };
 
@@ -1283,15 +1307,16 @@
       if(isShadowAttempt && attemptNumber) roleLabel += ' · Attempt ' + attemptNumber;
       if(role==='worker')titleWrap.append(el('div','role',roleLabel));
       titleWrap.append(el('h3','',title));
-      head.append(titleWrap,stageStatus(status));
+      head.append(titleWrap,stageStatus(status, detail));
       const modelLine=el('div','agent-model');
       modelLine.append(agentChip(agent),el('span','model-id',[model||'Model pending',effort&&effort!=='default'?effort+' effort':null].filter(Boolean).join(' · ')));
       card.append(head,modelLine);
       if(detail)card.append(el('p','detail',detail));
       if(meta)card.append(el('p','meta',meta));
-      if(onRetry && status==='failed' && !isShadowAttempt){
+      if(onRetry && (status==='failed' || status==='timed_out' || /timed\s*out/i.test(detail||'')) && !isShadowAttempt){
         const retryWrap = el('div','worker-card-actions');
-        const retryBtn = el('button','retry-trigger-btn','Retry worker');
+        const isTimedOut = status==='timed_out' || /timed\s*out/i.test(detail||'');
+        const retryBtn = el('button','retry-trigger-btn', isTimedOut ? 'Resume / Retry worker' : 'Retry / Resume worker');
         retryBtn.type = 'button';
         retryBtn.onclick = (e) => {
           e.stopPropagation();
@@ -1533,10 +1558,13 @@
       return panel;
     }
     function activityStatus(data,stage,isConnected){
-      const state=data.state,terminal=['completed','completed_with_errors','failed','cancelled','interrupted'];
+      const state=data.state,terminal=['completed','completed_with_errors','failed','timed_out','cancelled','interrupted'];
       const worker=data.workers.find(worker=>stage==='worker:'+worker.id);
       const status=worker?worker.status:stage==='plan'?(data.plan?'completed':state.status==='planning'||state.status==='launching'?'running':'pending'):(data.final?'completed':state.status==='resuming'?'running':'pending');
-      if(terminal.includes(status))return status.replaceAll('_',' ').replace(/^./,char=>char.toUpperCase());
+      if(terminal.includes(status)){
+        if(status==='timed_out'||(status==='failed'&&/timed\s*out/i.test(worker?.error||worker?.result?.error||'')))return 'Timed out';
+        return status.replaceAll('_',' ').replace(/^./,char=>char.toUpperCase());
+      }
       if(terminal.includes(state.status))return ['running','planning','launching','resuming'].includes(status)?'Stopped':'Not run';
       if(['running','planning','launching','resuming','active'].includes(status))return isConnected?'Live':'Reconnecting';
       return status==='pending'?'Pending':(status||'unknown').replaceAll('_',' ').replace(/^./,char=>char.toUpperCase());
@@ -1629,7 +1657,7 @@
       updateRunTabs();mainEl.append(tabs,...Object.values(panels));
       const layout=el('div','activity-layout');panels.activity.append(layout);
       const sequence=el('section','panel');const seqHead=el('div','section-head');seqHead.append(el('h2','','Agent workflow'),el('span','eyebrow',data.workers.length+' worker'+(data.workers.length===1?'':'s')));sequence.append(seqHead);
-      const leaderTokens=stage=>tokenText(data.leader_usage?.[stage]?.total_tokens,{active:isActive&&activityStatus(data,stage,true)!=='Completed',started:data.leader_usage?.[stage]?.started||Boolean(stage==='plan'?data.plan:data.final)});
+      const leaderTokens=stage=>tokenText(stage==='plan'&&state.plan_skipped?(data.leader_usage?.[stage]?.total_tokens??0):data.leader_usage?.[stage]?.total_tokens,{active:isActive&&activityStatus(data,stage,true)!=='Completed',started:data.leader_usage?.[stage]?.started||Boolean(stage==='plan'?data.plan:data.final)});
       const planStatus=data.plan?'completed':state.status==='planning'?'planning':state.status==='launching'?'launching':'pending';
       const planTitle=state.plan_skipped?'Plan from document':'Research and plan';
       const planDetail=state.plan_skipped?'Plan loaded from document (skipped long planning)':data.plan?'':'Session starting';
@@ -1652,7 +1680,7 @@
                 model:worker.model,
                 effort:worker.effort,
                 stage:'worker:'+worker.id,
-                detail:readableResult(attempt.error||attempt.result?.error||'Failed'),
+                detail:readableResult(attempt.error||attempt.result?.error||(attempt.status==='timed_out'?'Timed out':'Failed')),
                 meta:[attempt.with_context?'Retried with context':'Retried without context',attempt.finished_at?new Date(attempt.finished_at*1000).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}):null].filter(Boolean).join(' · '),
                 isLastWorker:false,
                 isShadowAttempt:true,
@@ -1673,7 +1701,7 @@
             meta:[tokens+' tokens',result.finished_at?new Date(result.finished_at*1000).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}):null].filter(Boolean).join(' · '),
             isLastWorker:isLast,
             isShadowAttempt:false,
-            onRetry:worker.status==='failed'?()=>openRetryModal(worker,data):null
+            onRetry:['failed', 'timed_out'].includes(worker.status)||/timed\s*out/i.test(result.error||worker.error||'')?()=>openRetryModal(worker,data):null
           }));
         });
         flow.append(branch);
@@ -1688,13 +1716,18 @@
 
       const summary=el('section','panel');const sumHead=el('div','section-head');sumHead.append(el('h2','','Run summary'));summary.append(sumHead);
       const completed=data.workers.filter(worker=>worker.status==='completed').length;
-      const failed=data.workers.filter(worker=>worker.status==='failed').length;
+      const timedOut=data.workers.filter(worker=>worker.status==='timed_out'||/timed\s*out/i.test(worker.error||worker.result?.error||'')).length;
+      const failed=data.workers.filter(worker=>['failed','error'].includes(worker.status)&&!/timed\s*out/i.test(worker.error||worker.result?.error||'')).length;
       const reportedTokens=data.workers.map(worker=>worker.token_count).filter(Number.isFinite);
       const tokens=reportedTokens.length?reportedTokens.reduce((total,count)=>total+count,0):null;
       const workerTokens=tokenText(tokens,{active:isActive,started:data.workers.some(worker=>worker.status!=='pending')})+(reportedTokens.length&&data.workers.some(worker=>worker.status!=='pending'&&!Number.isFinite(worker.token_count))?' (partial)':'');
       const elapsed=(state.completed_at||Date.now()/1000)-state.started_at;
       const metrics=el('div','summary-metrics');
-      for(const [value,label] of [[String(completed),'workers completed'],[String(failed),'failed'],[workerTokens,'worker tokens'],[leaderTokens('plan'),'leader planning tokens'],[leaderTokens('resume'),'leader review tokens'],[Number.isFinite(elapsed)&&elapsed>=0?Math.round(elapsed/60)+'m '+Math.round(elapsed%60)+'s':'Pending','duration']]){
+      const summaryItems = [[String(completed),'workers completed']];
+      if(timedOut>0)summaryItems.push([String(timedOut),'timed out']);
+      if(failed>0||timedOut===0)summaryItems.push([String(failed),'failed']);
+      summaryItems.push([workerTokens,'worker tokens'],[leaderTokens('plan'),'leader planning tokens'],[leaderTokens('resume'),'leader review tokens'],[Number.isFinite(elapsed)&&elapsed>=0?Math.round(elapsed/60)+'m '+Math.round(elapsed%60)+'s':'Pending','duration']);
+      for(const [value,label] of summaryItems){
         const metric=el('div','summary-metric');metric.append(el('strong','',value),el('span','',label));metrics.append(metric);
       }
       summary.append(metrics);

@@ -286,7 +286,7 @@ def extract(agent, events, schema, require_session=True):
 
 
 def run(agent, model, effort, workspace, prompt, schema, log, session_id=None, role="leader",
-        add_dirs=(), timeout=1800, cancel_path=None, metadata=None):
+        add_dirs=(), timeout=3600, cancel_path=None, metadata=None):
     args, stdin_text = command(agent, model, effort, workspace, prompt, schema, session_id, role,
                                add_dirs)
     session_event = None
@@ -313,14 +313,20 @@ def run(agent, model, effort, workspace, prompt, schema, log, session_id=None, r
             final_events.append(event)
             if len(final_events) > 16:
                 del final_events[:-16]
-            if metadata is not None and (event.get("event") == "result" or
-                                         event.get("type") == "result"):
+        if metadata is not None:
+            if event.get("event") == "init" and event.get("conversation_id"):
+                metadata["conversation_id"] = event["conversation_id"]
+            elif event.get("type") == "thread.started" and event.get("thread_id"):
+                metadata["conversation_id"] = event["thread_id"]
+            elif event.get("type") == "system" and event.get("session_id"):
+                metadata["conversation_id"] = event["session_id"]
+            if event.get("event") == "result" or event.get("type") == "result":
                 raw = event.get("result") or {}
                 if not isinstance(raw, dict):
                     raw = {}
                 metadata["raw_event"] = event
                 metadata["usage"] = raw.get("usage", event.get("usage", {}))
-                metadata["conversation_id"] = raw.get("conversation_id", event.get("session_id"))
+                metadata["conversation_id"] = raw.get("conversation_id", event.get("session_id")) or metadata.get("conversation_id")
 
     secrets = secret_values()
     with private_open(timestamp_path) as timestamps:

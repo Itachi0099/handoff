@@ -100,16 +100,18 @@ Use `handoff ui --port 9000` to choose another port for manual startup. The serv
 
 The default is three workers; `--workers` accepts 1–4. For edits to one feature or file set, start with one worker. By default, each worker runs in a separate Git worktree made from a snapshot of the selected workspace, including uncommitted and untracked files that Git does not ignore. For a directory without Git, the app makes a temporary shadow repository. Workers' commits are merged into an integration worktree in worker-number order. A conflicting worker is skipped and reported; later workers are still considered. The original workspace is not changed until `handoff apply` is run. Use `--in-place` to run all workers directly in the workspace instead.
 
-Worktrees are stored under `~/.local/state/codex-antigravity/worktrees/<run-id>/` by default. Worktrees automatically copy ignored files like `.env` when present in the workspace. The snapshot does not modify the user's Git index or branch, but adds `.handoff/` and `.handoff-review/` to the repository's local Git exclude file. Agent subprocesses run with bounded timeouts (15 minutes for planning and review, 30 minutes for workers).
+Worktrees are stored under `~/.local/state/codex-antigravity/worktrees/<run-id>/` by default. Worktrees automatically copy ignored files like `.env` when present in the workspace. The snapshot does not modify the user's Git index or branch, but adds `.handoff/` and `.handoff-review/` to the repository's local Git exclude file. Agent subprocesses run with bounded timeouts (15 minutes for planning and review, 60 minutes for workers, 75 minutes for worker retries).
 
 All three agents receive prompts through stdin. Input delivery runs alongside output draining and timeout/cancellation checks. Worker and integration verification can be selected with `--verify-cmd`; automatic JavaScript detection uses `packageManager` or a Bun, pnpm, yarn, or npm lockfile, defaulting to npm for a declared test script. Projects without a test script are skipped unless they select Bun. The selected package manager must be installed.
 
 `completed` in `state.json` means all workers and final review finished without a worker or integration error. It does not certify that the task succeeded. `completed_with_errors` means review finished but a worker failed or an integration conflict occurred. `failed` means planning, integration, or review failed, or every worker failed (verification and lead review are skipped in that case); `cancelled` means a cancellation request stopped the run. Worktrees remain available for inspection after failure or cancellation.
 
-Inspect and apply an isolated run with:
+Inspect, resume, and apply an isolated run with:
 
 ```sh
 handoff status
+handoff resume <run-id>             # Resume all incomplete worker agent sessions
+handoff retry <run-id> --worker 02  # Retry worker 02 (with failure context or --resume)
 handoff diff --stat
 handoff diff --worker 01
 handoff apply <run-id-or-path> --dry-run
@@ -142,7 +144,7 @@ The supervisor writes:
 
 Workers receive `worker.schema.json` through their structured output option and emit JSON events. The supervisor records events as they arrive and reads the final structured result. Failed workers remain in the aggregate with an error. The final review is a new read-only lead invocation in the integration worktree, with a local copy of the plan and aggregate for inspection. The event file retains the name `resume.jsonl` for compatibility. A small run index is stored at `~/.local/state/codex-antigravity/runs.jsonl` so the dashboard can find runs from different projects.
 
-This is an external CLI handoff. It does not yet implement retries or resuming work after a supervisor crash; a dead run can be cleaned up as described above. The owner records its PID and heartbeat in `supervisor.json`, and each agent records its process group in a `.process.json` file. CLI output and error logs are capped at 32 MiB per stream; agent processes have per-step deadlines. The dashboard shows each run's combined and per-worker diffs and provides dry-run apply, apply, discard, and cancel controls; they call the same code as the CLI commands above, and one apply or discard at a time is allowed per run. The dashboard answers only requests addressed to `127.0.0.1` or `localhost`, so a web page that rebinds its DNS name to your machine cannot read run data.
+Worker retries and session resumption are supported via `handoff retry` and `handoff resume` (or through the web dashboard), resuming existing agent sessions in their isolated worktrees. If a supervisor process crashes, a dead run can be cleaned up or cancelled as described above. The owner records its PID and heartbeat in `supervisor.json`, and each agent records its process group in a `.process.json` file. CLI output and error logs are capped at 32 MiB per stream; agent processes have per-step deadlines. The dashboard shows each run's combined and per-worker diffs and provides dry-run apply, apply, discard, and cancel controls; they call the same code as the CLI commands above, and one apply or discard at a time is allowed per run. The dashboard answers only requests addressed to `127.0.0.1` or `localhost`, so a web page that rebinds its DNS name to your machine cannot read run data.
 
 The new three-agent adapters have not been exercised with a fresh model run. Repeated leader context can be expensive, so compare total cost and quality against a single leader run before using this for routine tasks.
 

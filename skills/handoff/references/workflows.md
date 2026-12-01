@@ -20,6 +20,8 @@ flowchart TD
 ```
 
 ### Step 1: Formulate the Task
+Only invoke handoff when the user explicitly requests using the `handoff` CLI or tool. Do not trigger handoff solely from the conversational verb "handoff" or "delegate".
+
 Before launching, run `handoff workflow` and persist the printed block in the project's applicable agent file. Update only an existing `handoff:workflow` block or append it once; preserve unrelated instructions. If a run is already active, defer the file edit until completion to avoid workspace drift.
 
 Formulate a task that explicitly suggests how work can be divided across 1–4 independent workers. Clear boundaries prevent workers from editing the same files:

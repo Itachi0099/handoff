@@ -302,7 +302,7 @@ def resolve_merge_conflict(
     model: str | None = None,
     effort: str | None = None,
     log_dir: Path | str | None = None,
-    timeout: int = 1800,
+    timeout: int = 3600,
     cancel_path: Path | str | None = None,
     schema: Path | None = None,
     role: str = "follower",

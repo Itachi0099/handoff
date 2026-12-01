@@ -44,6 +44,37 @@ class TokenReportingTests(unittest.TestCase):
             self.assertEqual(webui.detail(run)["leader_usage"]["resume"],
                              {"total_tokens": None, "started": False})
 
+    def test_detail_reports_zero_planning_tokens_when_plan_is_skipped(self):
+        with tempfile.TemporaryDirectory() as directory:
+            run = Path(directory)
+            (run / "state.json").write_text(json.dumps({
+                "status": "completed", "plan_skipped": True,
+                "workers": [{"id": "01", "status": "completed"}]
+            }))
+            (run / "plan.jsonl").write_text(json.dumps({
+                "stage": "plan",
+                "at": 1791345691.0,
+                "item": {
+                    "type": "agent_message",
+                    "text": "Plan loaded from pre-existing document: 1 worker assignment(s) ready. Planning skipped."
+                }
+            }) + "\n")
+            data = webui.detail(run)
+            self.assertEqual(data["leader_usage"]["plan"], {"total_tokens": 0, "started": True})
+            self.assertEqual(webui.tokens_from_file(run / "plan.jsonl"), 0)
+
+            # Also check when synthetic event has usage metadata
+            (run / "plan.jsonl").write_text(json.dumps({
+                "stage": "plan",
+                "at": 1791345691.0,
+                "usage": {"total_tokens": 0},
+                "item": {
+                    "type": "agent_message",
+                    "text": "Plan loaded from pre-existing document: 1 worker assignment(s) ready. Planning skipped."
+                }
+            }) + "\n")
+            self.assertEqual(webui.tokens_from_file(run / "plan.jsonl"), 0)
+
     @unittest.skipUnless(shutil.which("node"), "Node is required for UI JavaScript checks")
     def test_ui_token_labels(self):
         html = (Path(__file__).resolve().parents[1] / "web/index.html").read_text()

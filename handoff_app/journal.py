@@ -31,6 +31,7 @@ VALID_STATUSES: frozenset[str] = frozenset({
     "STARTED",
     "COMPLETED",
     "FAILED",
+    "TIMED_OUT",
 })
 
 # In-process lock to coordinate concurrent threads writing to journal files
@@ -315,7 +316,7 @@ def can_resume_from(run_dir: Union[str, Path]) -> Dict[str, Any]:
         wid for wid, st in worker_statuses.items() if st == "COMPLETED"
     ])
     failed_workers = sorted([
-        wid for wid, st in worker_statuses.items() if st == "FAILED"
+        wid for wid, st in worker_statuses.items() if st in ("FAILED", "TIMED_OUT")
     ])
     interrupted_workers = sorted([
         wid for wid, st in worker_statuses.items() if st == "STARTED"
@@ -354,7 +355,7 @@ def can_resume_from(run_dir: Union[str, Path]) -> Dict[str, Any]:
 
     # Evaluate lifecycle steps in execution order to determine resumption point
     # 1. PLAN
-    if step_statuses.get("PLAN") in ("FAILED", "STARTED"):
+    if step_statuses.get("PLAN") in ("FAILED", "TIMED_OUT", "STARTED"):
         return {
             "can_resume": True,
             "reason": "Planning step failed or was interrupted",
@@ -458,7 +459,7 @@ def can_resume_from(run_dir: Union[str, Path]) -> Dict[str, Any]:
 
     # Run state failed / completed_with_errors
     run_status = state.get("status")
-    if run_status in ("failed", "completed_with_errors", "cancelled"):
+    if run_status in ("failed", "timed_out", "completed_with_errors", "cancelled"):
         return {
             "can_resume": True,
             "reason": f"Run ended with status: {run_status}",

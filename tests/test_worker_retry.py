@@ -138,6 +138,110 @@ class WorkerRetryTestCase(unittest.TestCase):
         worker_02 = next(w for w in state["workers"] if w["id"] == "02")
         self.assertEqual(len(worker_02.get("attempts", [])), 1)
 
+    @mock.patch("handoff_app.agent_cli.run")
+    @mock.patch("handoff_app.handoff.run_worker")
+    def test_retry_timed_out_worker(self, mock_run_worker, mock_agent_run):
+        # Update worker_02 in state to timed_out
+        state = json.loads((self.run_dir / "state.json").read_text())
+        for w in state["workers"]:
+            if w["id"] == "02":
+                w["status"] = "timed_out"
+                w["error"] = "process timed out after 3600s"
+        (self.run_dir / "state.json").write_text(json.dumps(state))
+
+        mock_run_worker.return_value = {
+            "id": "02",
+            "status": "completed",
+            "title": "Worker 2",
+            "finished_at": 1050.0,
+            "result": {"summary": "Finished on retry"}
+        }
+        mock_agent_run.return_value = ("thread-review", "Review done")
+
+        res = worker_retry.retry_worker(self.run_dir, "02", with_context=True)
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["status"], "completed")
+
+    def test_get_worker_session_id(self):
+        worker_dir = self.run_dir / "workers" / "02"
+        # 1. From result.json
+        (worker_dir / "result.json").write_text(json.dumps({"conversation_id": "conv-123"}))
+        self.assertEqual(worker_retry.get_worker_session_id(worker_dir), "conv-123")
+
+        # 2. From target dict
+        self.assertEqual(worker_retry.get_worker_session_id(worker_dir, {"conversation_id": "target-conv-456"}),
+                         "target-conv-456")
+
+        # 3. From events.jsonl
+        (worker_dir / "result.json").unlink()
+        (worker_dir / "events.jsonl").write_text(json.dumps({"type": "thread.started", "thread_id": "thread-789"}) + "\n")
+        self.assertEqual(worker_retry.get_worker_session_id(worker_dir), "thread-789")
+
+    @mock.patch("handoff_app.agent_cli.run")
+    @mock.patch("handoff_app.handoff.run_worker")
+    def test_resume_worker_passes_session_id_and_resume_flag(self, mock_run_worker, mock_agent_run):
+        worker_dir = self.run_dir / "workers" / "02"
+        (worker_dir / "result.json").write_text(json.dumps({
+            "status": "timed_out",
+            "conversation_id": "conv-resume-101",
+            "error": "timed out after 3600s"
+        }))
+        state = json.loads((self.run_dir / "state.json").read_text())
+        for w in state["workers"]:
+            if w["id"] == "02":
+                w["status"] = "timed_out"
+                w["conversation_id"] = "conv-resume-101"
+        (self.run_dir / "state.json").write_text(json.dumps(state))
+
+        mock_run_worker.return_value = {
+            "id": "02",
+            "status": "completed",
+            "title": "Worker 2",
+            "conversation_id": "conv-resume-101",
+            "finished_at": 1050.0,
+            "result": {"summary": "Completed after resuming"}
+        }
+        mock_agent_run.return_value = ("thread-review", "Review finished")
+
+        res = worker_retry.resume_worker(self.run_dir, "02")
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["status"], "completed")
+
+        # Verify run_worker received session_id and resume=True
+        call_kwargs = mock_run_worker.call_args[1]
+        self.assertEqual(call_kwargs.get("session_id"), "conv-resume-101")
+        self.assertTrue(call_kwargs.get("resume"))
+
+    @mock.patch("handoff_app.agent_cli.run")
+    @mock.patch("handoff_app.handoff.run_worker")
+    def test_resume_run_resumes_incomplete_workers(self, mock_run_worker, mock_agent_run):
+        # Set worker_02 to failed with conversation_id
+        worker_dir = self.run_dir / "workers" / "02"
+        (worker_dir / "result.json").write_text(json.dumps({
+            "status": "failed",
+            "conversation_id": "conv-run-resume-202",
+            "error": "Worker failed"
+        }))
+
+        mock_run_worker.return_value = {
+            "id": "02",
+            "status": "completed",
+            "title": "Worker 2",
+            "conversation_id": "conv-run-resume-202",
+            "finished_at": 1060.0,
+            "result": {"summary": "Completed"}
+        }
+        mock_agent_run.return_value = ("thread-review", "Full run resumed and review complete")
+
+        res = worker_retry.resume_run(self.run_dir)
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["resumed_workers"], ["02"])
+        self.assertEqual(res["status"], "completed")
+
+        state = json.loads((self.run_dir / "state.json").read_text())
+        self.assertEqual(state["status"], "completed")
+        self.assertTrue((self.run_dir / "final.txt").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

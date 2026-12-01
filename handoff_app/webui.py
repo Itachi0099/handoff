@@ -240,6 +240,12 @@ def tokens_from_file(path):
                     count = token_count(usage if usage is not None else event.get("usage"))
                     if count is not None:
                         result = count
+                elif event.get("stage") == "plan" and "Planning skipped" in str((event.get("item") or {}).get("text", "")):
+                    result = 0
+                elif event.get("usage") is not None and result is None:
+                    count = token_count(event.get("usage"))
+                    if count is not None:
+                        result = count
     except OSError:
         pass
     return result if result is not None else sum(turns) if turns else None
@@ -271,12 +277,14 @@ def detail(run):
     activity = []
     for stage, path in stages(run, state):
         activity.extend(events_from_file(stage, path, 80))
+    plan_skipped = bool(state.get("plan_skipped"))
+    leader_usage = {}
+    for stage, filename in (("plan", "plan.jsonl"), ("resume", "resume.jsonl")):
+        count = 0 if (stage == "plan" and plan_skipped) else tokens_from_file(run / filename)
+        leader_usage[stage] = {"total_tokens": count, "started": (run / filename).is_file()}
     return {"id": run.name, "path": str(run), "state": state,
             "plan": plan, "workers": workers,
-            "leader_usage": {stage: {"total_tokens": tokens_from_file(run / filename),
-                                     "started": (run / filename).is_file()}
-                             for stage, filename in (("plan", "plan.jsonl"),
-                                                     ("resume", "resume.jsonl"))},
+            "leader_usage": leader_usage,
             "aggregate": read_json(run / "aggregate.json"),
             "activity": activity, "final": (run / "final.txt").read_text()
             if (run / "final.txt").is_file() else None}
@@ -523,14 +531,25 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         parts = path.strip("/").split("/")
-        if len(parts) == 6 and parts[0] == "api" and parts[1] == "runs" and parts[3] == "workers" and parts[5] == "retry":
+        if len(parts) == 6 and parts[0] == "api" and parts[1] == "runs" and parts[3] == "workers" and parts[5] in ("retry", "resume"):
             run_id = parts[2]
             worker_id = parts[4]
+            action = parts[5]
             run = run_paths().get(run_id)
             if not run:
                 self.json_response({"error": "Run not found"}, 404)
                 return
-            self.handle_retry_worker(run, worker_id, body)
+            resume = (action == "resume") or bool(body.get("resume"))
+            self.handle_retry_worker(run, worker_id, body, resume=resume)
+            return
+
+        if len(parts) == 4 and parts[0] == "api" and parts[1] == "runs" and parts[3] == "resume":
+            run_id = parts[2]
+            run = run_paths().get(run_id)
+            if not run:
+                self.json_response({"error": "Run not found"}, 404)
+                return
+            self.handle_resume_run(run, body)
             return
 
         if len(parts) == 4 and parts[0] == "api" and parts[1] == "runs" and parts[3] in ("apply", "discard", "cancel"):
@@ -658,8 +677,8 @@ class Handler(BaseHTTPRequestHandler):
         state = read_json(run / "state.json") or {}
         self.json_response({"ok": True, "status": state.get("status", "cancelled"), "id": run.name}, 200)
 
-    def handle_retry_worker(self, run, worker_id, body):
-        extra_keys = set(body.keys()) - {"with_context"}
+    def handle_retry_worker(self, run, worker_id, body, resume: bool = False):
+        extra_keys = set(body.keys()) - {"with_context", "resume"}
         if extra_keys:
             self.json_response({"error": f"Unexpected field(s): {', '.join(sorted(extra_keys))}"}, 400)
             return
@@ -667,6 +686,8 @@ class Handler(BaseHTTPRequestHandler):
         if type(with_context) is not bool:
             self.json_response({"error": "with_context must be a boolean"}, 400)
             return
+        if "resume" in body:
+            resume = bool(body["resume"])
         if not (isinstance(worker_id, str) and len(worker_id) == 2 and worker_id.isdigit()):
             self.json_response({"error": "Worker ID must be two digits, for example 01"}, 400)
             return
@@ -680,7 +701,7 @@ class Handler(BaseHTTPRequestHandler):
         if not worker:
             self.json_response({"error": f"Worker {worker_id} not found"}, 404)
             return
-        if worker.get("status") not in ("failed", "cancelled", "completed_with_errors"):
+        if worker.get("status") not in ("failed", "timed_out", "cancelled", "completed_with_errors"):
             self.json_response({"error": f"Worker {worker_id} is {worker.get('status')}; only failed workers can be retried"}, 400)
             return
 
@@ -689,13 +710,41 @@ class Handler(BaseHTTPRequestHandler):
         def run_retry_async():
             with ACTION_LOCK:
                 try:
-                    worker_retry.retry_worker(run, worker_id, with_context=with_context)
+                    worker_retry.retry_worker(run, worker_id, with_context=with_context, resume=resume)
                 except Exception:
                     pass
 
         thread = threading.Thread(target=run_retry_async, daemon=True)
         thread.start()
-        self.json_response({"ok": True, "worker_id": worker_id, "status": "workers_running", "with_context": with_context}, 202)
+        self.json_response({"ok": True, "worker_id": worker_id, "status": "workers_running", "with_context": with_context, "resume": resume}, 202)
+
+    def handle_resume_run(self, run, body):
+        extra_keys = set(body.keys()) - {"worker_id", "timeout"}
+        if extra_keys:
+            self.json_response({"error": f"Unexpected field(s): {', '.join(sorted(extra_keys))}"}, 400)
+            return
+        worker_id = body.get("worker_id")
+        if worker_id is not None and not (isinstance(worker_id, str) and len(worker_id) == 2 and worker_id.isdigit()):
+            self.json_response({"error": "Worker ID must be two digits, for example 01"}, 400)
+            return
+
+        state = read_json(run / "state.json") or {}
+        if state.get("status") in ("launching", "planning", "merging", "resuming"):
+            self.json_response({"error": f"Run is currently active ({state.get('status')})"}, 409)
+            return
+
+        from . import worker_retry
+
+        def run_resume_async():
+            with ACTION_LOCK:
+                try:
+                    worker_retry.resume_run(run, worker_id=worker_id)
+                except Exception:
+                    pass
+
+        thread = threading.Thread(target=run_resume_async, daemon=True)
+        thread.start()
+        self.json_response({"ok": True, "worker_id": worker_id, "status": "resuming"}, 202)
 
     def handle_create_run(self, body):
         try:

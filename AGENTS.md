@@ -3,6 +3,15 @@
 <!-- handoff:workflow:start -->
 ## Handoff workflow
 
+- Only trigger or launch handoff when the user explicitly requests the `handoff` CLI
+  or tool (e.g. `handoff`, `handoff start`, or explicit request for the handoff CLI).
+  Do not trigger handoff solely based on conversational use of the verb "handoff"
+  or "delegate".
+- NEVER trigger handoff, background runners, or detached workflows based on heuristics,
+  benchmarks, long task durations (e.g. tasks taking >60 seconds), builds, or deployments.
+  All tasks run directly in the active session unless the user explicitly requests handoff.
+- Do not construct detached command runners or custom background scripts to bypass
+  this restriction; background delegation is strictly manual-trigger only.
 - Before launching, use `handoff workflow` to refresh this block in the applicable
   project agent file. Preserve unrelated instructions; replace only this block.
 - Launch handoff once and record the run ID. The Python supervisor owns waiting,
