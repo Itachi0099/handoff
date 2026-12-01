@@ -30,6 +30,36 @@ class ScopeRuleTests(unittest.TestCase):
         self.assertIn("3 files changed, limit is 2", found)
         self.assertEqual(handoff.scope_violations({}, ["anything"]), [])
 
+    def test_pattern_without_slash_matches_the_basename_at_any_depth(self):
+        state = {"scope": {"deny_paths": [".env*"]}}
+        self.assertEqual(handoff.scope_violations(state, ["config/.env", "a/b/.env.local", "x.py"]),
+                         ["denied path changed: a/b/.env.local", "denied path changed: config/.env"])
+        state = {"scope": {"allow_paths": ["*.md"]}}
+        self.assertEqual(handoff.scope_violations(state, ["docs/deep/x.md"]), [])
+        state = {"scope": {"deny_paths": ["secrets"]}}  # a directory name at any depth
+        self.assertEqual(handoff.scope_violations(state, ["lib/secrets/key", "secretsx/a"]),
+                         ["denied path changed: lib/secrets/key"])
+
+    def test_pattern_with_slash_is_anchored_at_the_workspace(self):
+        state = {"scope": {"allow_paths": ["src/*"]}}
+        self.assertEqual(handoff.scope_violations(state, ["lib/src/a.py"]),
+                         ["outside allowed paths: lib/src/a.py"])
+
+    def test_leading_dot_slash_and_trailing_slash(self):
+        self.assertEqual(handoff.scope_settings(["./src/*"], ["secrets/"])["allow_paths"],
+                         ["src/*"])
+        state = {"scope": handoff.scope_settings(["./src/*"], ["secrets/"])}
+        self.assertEqual(handoff.scope_violations(state, ["src/a.py"]), [])
+        self.assertEqual(handoff.scope_violations(state, ["src/secrets/k"]), [])
+        self.assertEqual(handoff.scope_violations({"scope": {"deny_paths": ["secrets/"]}},
+                                                  ["secrets/k"]),
+                         ["denied path changed: secrets/k"])
+        old_state = {"scope": {"allow_paths": ["./src/*"]}}  # saved before normalisation
+        self.assertEqual(handoff.scope_violations(old_state, ["src/a.py"]), [])
+        for bad in (["./"], ["."]):
+            with self.assertRaises(ValueError):
+                handoff.scope_settings(bad)
+
 
 class AgyPermissionTests(unittest.TestCase):
     def argv(self, role, options=None, agent="agy"):

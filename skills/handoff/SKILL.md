@@ -60,6 +60,8 @@ handoff start "Add the export endpoint and tests" -w 2 \
   --lead claude --lead-model opus --worker-agent agy --worker-model <agy-model> \
   --verify-cmd 'pytest -q' --independent-review --repair-rounds 1 --notify \
   --allow-path 'src/*' --allow-path 'tests/*' --deny-path '.env*' --max-changed-files 20
+# Path globs are relative to --workspace. No '/' = a name at any depth ('.env*' also
+# catches config/.env); with '/' = from the workspace root, '*' crosses '/'. './' is ignored.
 
 # 4. Check status of latest run or a specific run ID
 handoff status

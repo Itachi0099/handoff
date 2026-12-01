@@ -1107,7 +1107,7 @@
       const reviewerModel=el('input','field');reviewerModel.id='reviewer-model';reviewerModel.placeholder='Model ID (needed when the reviewer differs from the lead)';field(gateFields,'Reviewer model',reviewerModel);
       const repairRounds=select('repair-rounds');fillSelect(repairRounds,[[0,'No repair'],[1,'1 round'],[2,'2 rounds'],[3,'3 rounds']],0);field(gateFields,'Repair rounds',repairRounds,'Failed checks or a change request go back to the worker agent, up to this many times.');
       const allowPaths=lines('allow-paths');field(gateFields,'Allowed paths',allowPaths,'Globs, one per line. A worker that changes anything else is excluded.');
-      const denyPaths=lines('deny-paths');field(gateFields,'Denied paths',denyPaths,'Globs, one per line, for example .env*');
+      const denyPaths=lines('deny-paths');field(gateFields,'Denied paths',denyPaths,'Globs, one per line, for example .env* (also catches config/.env)');
       const maxFiles=el('input','field');maxFiles.id='max-changed-files';maxFiles.type='number';maxFiles.min='1';maxFiles.placeholder='No limit';field(gateFields,'Max changed files per worker',maxFiles);
       const independentReview=check('independent-review','Require a reviewer other than the worker agent');
       const agySafe=check('agy-safe','Run Antigravity without --dangerously-skip-permissions');

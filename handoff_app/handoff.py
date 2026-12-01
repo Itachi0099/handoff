@@ -759,10 +759,11 @@ def scope_settings(allow_paths=None, deny_paths=None, max_changed_files=None):
     def patterns(values):
         out = []
         for value in values or []:
-            if not isinstance(value, str) or not value.strip() or value.startswith("/") \
-                    or ".." in Path(value).parts:
+            pattern = normalize_pattern(value) if isinstance(value, str) else ""
+            if not pattern or pattern in (".", "*/") or pattern.startswith("/") \
+                    or ".." in Path(pattern).parts:
                 raise ValueError(f"path pattern must be workspace-relative: {value!r}")
-            out.append(value.strip())
+            out.append(pattern)
         return out
     scope = {"allow_paths": patterns(allow_paths), "deny_paths": patterns(deny_paths)}
     if max_changed_files is not None:
@@ -773,12 +774,38 @@ def scope_settings(allow_paths=None, deny_paths=None, max_changed_files=None):
     return scope if any(scope.values()) else None
 
 
+def normalize_pattern(pattern):
+    """Strip whitespace and any leading `./`; a trailing `/` (a directory) becomes `dir/*`."""
+    pattern = pattern.strip()
+    while pattern.startswith("./"):
+        pattern = pattern[2:].lstrip("/")
+    if pattern.endswith("/") and pattern.strip("/"):
+        pattern = pattern.rstrip("/") + "/*"
+    return pattern
+
+
+def path_matches(path, pattern):
+    """gitignore-like matching of a workspace-relative path against one --allow-path or
+    --deny-path glob (fnmatch syntax: `*`, `?`, `[...]`).
+    - A pattern containing `/` is matched against the whole path from the workspace root,
+      and `*` also matches `/`, so `src/*` covers everything under src/ at any depth.
+    - A pattern without `/` matches any single path component at any depth: `.env*` matches
+      `config/.env`, and `secrets` matches every file under any directory named secrets.
+    - A leading `./` is ignored and a trailing `/` means everything under that directory."""
+    pattern = normalize_pattern(pattern)
+    if not pattern:
+        return False
+    if "/" in pattern:
+        return fnmatch.fnmatchcase(path, pattern)
+    return any(fnmatch.fnmatchcase(part, pattern) for part in path.split("/"))
+
+
 def scope_violations(state, files, subdir=""):
     """Changed files checked against the run's path allow/deny globs and file limit.
     files are repository-root paths (git diff --name-only); subdir is the selected workspace
     relative to the repository root (isolation.Base.subdir). Globs are matched against the
     path relative to the workspace, and a file outside the workspace is always a violation.
-    fnmatch semantics: `*` also matches `/`, so `src/*` covers everything under src/."""
+    Pattern rules are in path_matches."""
     scope = state.get("scope") or {}
     if not scope:
         return []
@@ -790,9 +817,9 @@ def scope_violations(state, files, subdir=""):
             violations.append(f"outside the workspace: {repo_path}")
             continue
         path = repo_path[len(prefix):]
-        if any(fnmatch.fnmatch(path, pattern) for pattern in denied):
+        if any(path_matches(path, pattern) for pattern in denied):
             violations.append(f"denied path changed: {path}")
-        elif allowed and not any(fnmatch.fnmatch(path, pattern) for pattern in allowed):
+        elif allowed and not any(path_matches(path, pattern) for pattern in allowed):
             violations.append(f"outside allowed paths: {path}")
     limit = scope.get("max_changed_files")
     if limit is not None and len(files) > limit:
@@ -1341,10 +1368,13 @@ Use handoff status <run-id> to inspect errors; failed worktrees are kept.""",
                                    "worker agent")
     start_parser.add_argument("--allow-path", action="append", default=None, metavar="GLOB",
                               help="workspace-relative glob a worker may change (repeatable); a "
-                                   "worker that changes anything else is excluded at "
-                                   "integration. `*` also matches `/`")
+                                   "worker that changes anything else, or anything outside the "
+                                   "workspace folder, is excluded at integration. Without `/` "
+                                   "the glob matches a name at any depth; with `/` it matches "
+                                   "from the workspace root and `*` also matches `/`")
     start_parser.add_argument("--deny-path", action="append", default=None, metavar="GLOB",
-                              help="glob a worker must not change (repeatable), e.g. '.env*'")
+                              help="glob a worker must not change (repeatable), same rules as "
+                                   "--allow-path; '.env*' also catches config/.env")
     start_parser.add_argument("--max-changed-files", type=int, default=None, metavar="N",
                               help="exclude a worker (or discard a repair) that changes more "
                                    "than N files")
