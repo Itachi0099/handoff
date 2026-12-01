@@ -126,11 +126,13 @@ written under an owner lock by `handoff.save`.
 
 ### 4. Safety for unattended workers (priority 4)
 
-- [ ] `--allow-path`, `--deny-path` (repeatable globs) and `--max-changed-files N`, checked per
+- [x] `--allow-path`, `--deny-path` (repeatable globs) and `--max-changed-files N`, checked per
       worker before integration and on any repair commit. Violators are excluded and reported.
-- [ ] `--agy-safe` drops `--dangerously-skip-permissions`; `--agy-settings PATH` passes
+- [x] `--agy-safe` drops `--dangerously-skip-permissions`; `--agy-settings PATH` passes
       `--settings PATH` so permission rules can be supplied.
-- [ ] Tests added and passing.
+- [x] Tests added and passing.
+- [x] Dashboard new-run form gained a **Gates and safety** section for features 3 and 4,
+      validated again on the server (`webui.gate_arguments`).
 
 ### 5. Lower priority (only if 1 to 4 are solid)
 
@@ -153,3 +155,5 @@ written under an owner lock by `handoff.save`.
 | Feature 2 manual | dashboard on port 8799 against 61 existing runs, then stopped | ~3 s | `/` 200, lanes 56 done / 5 needs you, rebinding Host 403 |
 | Feature 3 (gates) | `python3 -m unittest discover -s tests` | 29.7 s | 202 run, OK, 1 skipped |
 | Feature 3 | 5 standalone scripts | 0.1 + 4.5 + 2.8 + 3.7 + 1.1 s | all exit 0 |
+| Feature 4 (safety) | `python3 -m unittest discover -s tests` | 32.1 s | 212 run, OK, 1 skipped |
+| Feature 4 | 5 standalone scripts | 0.1 + 4.7 + 2.9 + 3.8 + 1.1 s | all exit 0 |

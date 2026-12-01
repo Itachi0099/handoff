@@ -367,6 +367,56 @@ def fingerprint(run, state):
     return tuple(result)
 
 
+def _string_list(body, key, limit=20):
+    value = body.get(key)
+    if value is None:
+        return []
+    if (not isinstance(value, list) or len(value) > limit
+            or any(not isinstance(item, str) or not item.strip() or len(item) > 500
+                   or "\0" in item for item in value)):
+        raise ValueError(f"{key} must be a list of up to {limit} non-empty strings")
+    return [item.strip() for item in value]
+
+
+def gate_arguments(body):
+    """Validated gate and safety options from the new-run form, as `handoff start` flags.
+    Passed as argv to a subprocess without a shell; handoff.start validates them again."""
+    args = []
+    for command in _string_list(body, "verify_cmds", 10):
+        args.append("--verify-cmd=" + command)
+    reviewer = body.get("reviewer")
+    if reviewer is not None:
+        if reviewer not in agent_cli.AGENTS:
+            raise ValueError("Unknown reviewer agent")
+        args += ["--reviewer", reviewer]
+        model = body.get("reviewer_model")
+        if model is not None:
+            handoff.validate_agent_value("model", model)
+            args += ["--reviewer-model", model]
+    rounds = body.get("repair_rounds", 0)
+    if type(rounds) is not int or not 0 <= rounds <= handoff.MAX_REPAIR_ROUNDS:
+        raise ValueError(f"repair_rounds must be 0-{handoff.MAX_REPAIR_ROUNDS}")
+    if rounds:
+        args += ["--repair-rounds", str(rounds)]
+    allow, deny = _string_list(body, "allow_paths"), _string_list(body, "deny_paths")
+    limit = body.get("max_changed_files")
+    handoff.scope_settings(allow, deny, limit)
+    for pattern in allow:
+        args.append("--allow-path=" + pattern)
+    for pattern in deny:
+        args.append("--deny-path=" + pattern)
+    if limit is not None:
+        args += ["--max-changed-files", str(limit)]
+    for key, flag in (("independent_review", "--independent-review"), ("agy_safe", "--agy-safe"),
+                      ("notify", "--notify")):
+        value = body.get(key, False)
+        if type(value) is not bool:
+            raise ValueError(f"{key} must be a boolean")
+        if value:
+            args.append(flag)
+    return args
+
+
 class DashboardServer(ThreadingHTTPServer):
     daemon_threads = True
     def handle_error(self, request, client_address):
@@ -855,6 +905,7 @@ class Handler(BaseHTTPRequestHandler):
             for agent, model, effort in zip((leader, follower), models, efforts):
                 if effort not in ["default"] + agent_cli.efforts(agent, model):
                     raise ValueError(f"Invalid effort for {agent}: {effort}")
+            gate_args = gate_arguments(body)
         except (ValueError, TypeError) as exc:
             self.json_response({"error": str(exc)}, 400)
             return
@@ -890,6 +941,7 @@ class Handler(BaseHTTPRequestHandler):
                        "--run-id", run_id]
             if plan_file_arg:
                 command.extend(["--plan-file", plan_file_arg])
+            command.extend(gate_args)
             with (run / "launch.stdout.txt").open("w") as stdout, \
                     (run / "launch.stderr.txt").open("w") as stderr:
                 subprocess.Popen(command, cwd=workspace, stdin=subprocess.DEVNULL,

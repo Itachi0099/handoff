@@ -758,6 +758,7 @@
     .next-commands { margin:0 0 16px; }
     .next-commands code { display:block; padding:5px 8px; margin-top:4px; background:var(--table-code-bg); border-radius:5px; }
     .lane-notice { margin-top:12px; }
+    .check-row { display:flex; align-items:center; gap:6px; font-size:13px; margin:6px 0; }
   </style>
 </head>
 <body>
@@ -1097,6 +1098,32 @@
       const suggestions=el('datalist');suggestions.id='workspace-list';advFields.append(suggestions);workspace.setAttribute('list','workspace-list');
       advFields.append(installed);advDetails.append(advSummary,advFields);
       configPanel.append(advDetails);
+      const gateDetails=el('details','advanced-section'),gateFields=el('div','advanced-fields');
+      gateDetails.append(el('summary','advanced-summary','Gates and safety'),gateFields);
+      const lines=id=>{const node=el('textarea','field');node.id=id;node.rows=2;node.spellcheck=false;return node;};
+      const check=(id,label)=>{const wrap=el('label','check-row'),box=el('input');box.type='checkbox';box.id=id;wrap.append(box,document.createTextNode(' '+label));gateFields.append(wrap);return box;};
+      const verifyCmds=lines('verify-cmds');field(gateFields,'Verify commands',verifyCmds,'One per line. The supervisor runs them and records each exit code. Empty: detect from project files.');
+      const reviewer=select('reviewer');fillSelect(reviewer,[['','Same as lead'],['codex','Codex'],['agy','Antigravity'],['claude','Claude Code']],'');field(gateFields,'Reviewer agent',reviewer);
+      const reviewerModel=el('input','field');reviewerModel.id='reviewer-model';reviewerModel.placeholder='Model ID (needed when the reviewer differs from the lead)';field(gateFields,'Reviewer model',reviewerModel);
+      const repairRounds=select('repair-rounds');fillSelect(repairRounds,[[0,'No repair'],[1,'1 round'],[2,'2 rounds'],[3,'3 rounds']],0);field(gateFields,'Repair rounds',repairRounds,'Failed checks or a change request go back to the worker agent, up to this many times.');
+      const allowPaths=lines('allow-paths');field(gateFields,'Allowed paths',allowPaths,'Globs, one per line. A worker that changes anything else is excluded.');
+      const denyPaths=lines('deny-paths');field(gateFields,'Denied paths',denyPaths,'Globs, one per line, for example .env*');
+      const maxFiles=el('input','field');maxFiles.id='max-changed-files';maxFiles.type='number';maxFiles.min='1';maxFiles.placeholder='No limit';field(gateFields,'Max changed files per worker',maxFiles);
+      const independentReview=check('independent-review','Require a reviewer other than the worker agent');
+      const agySafe=check('agy-safe','Run Antigravity without --dangerously-skip-permissions');
+      const notifyBox=check('notify','Desktop notification per worker and at completion');
+      const gateValues=()=>{const list=node=>node.value.split('\n').map(item=>item.trim()).filter(Boolean);const out={};
+        if(list(verifyCmds).length)out.verify_cmds=list(verifyCmds);
+        if(reviewer.value){out.reviewer=reviewer.value;if(reviewerModel.value.trim())out.reviewer_model=reviewerModel.value.trim();}
+        if(Number(repairRounds.value))out.repair_rounds=Number(repairRounds.value);
+        if(list(allowPaths).length)out.allow_paths=list(allowPaths);
+        if(list(denyPaths).length)out.deny_paths=list(denyPaths);
+        if(maxFiles.value)out.max_changed_files=Number(maxFiles.value);
+        if(independentReview.checked)out.independent_review=true;
+        if(agySafe.checked)out.agy_safe=true;
+        if(notifyBox.checked)out.notify=true;
+        return out;};
+      configPanel.append(gateDetails);
       form.append(configPanel);
 
       const actions=el('div','form-actions'),submit=el('button','primary','Start handoff'),cancel=el('button','text-button','Cancel'),message=el('div');submit.type='submit';cancel.type='button';cancel.onclick=()=>runs.length?choose(runs[0].id):renderWelcome();actions.append(cancel,submit);form.append(actions,message);
@@ -1135,7 +1162,7 @@
           submit.textContent = 'Start handoff';
           return;
         }
-        const body={task:task.value,workspace:workspace.value,workers:Number(workers.value),leader:leader.value,leader_model:leaderModel.value,leader_effort:leaderEffort.value,follower:follower.value,follower_model:followerModel.value,follower_effort:followerEffort.value,skip_planning:isSkipPlanning,plan_document:planDocVal||undefined};
+        const body={task:task.value,workspace:workspace.value,workers:Number(workers.value),leader:leader.value,leader_model:leaderModel.value,leader_effort:leaderEffort.value,follower:follower.value,follower_model:followerModel.value,follower_effort:followerEffort.value,skip_planning:isSkipPlanning,plan_document:planDocVal||undefined,...gateValues()};
         try{const created=await json('/api/runs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});await refresh();await choose(created.id);}
         catch(error){message.replaceChildren(el('p','notice',error.message));submit.disabled=false;submit.textContent='Start handoff';}
       };

@@ -42,6 +42,11 @@ handoff start "<task>" [options]
 | `--verify-cmd <cmd>` | | Check the supervisor runs itself in each worker and in the integration tree. Repeat for several; they run in order, stop at the first failure, and every exit code is recorded in `verification.json`. A command with shell syntax (`&&`, `;`, `|`, `cd ...`) runs through `/bin/sh -c`; a plain one runs without a shell. | Detected from project files |
 | `--reviewer <agent>` | | Agent for the final review. `--reviewer-model` and `--reviewer-effort` go with it. | The lead agent |
 | `--independent-review` | | Refuse to start when the reviewer agent is the worker agent. | Off |
+| `--allow-path <glob>` | | Workspace-relative glob a worker may change; repeatable. A worker that changes any other file is excluded at integration. `fnmatch` style: `*` also matches `/`. | No limit |
+| `--deny-path <glob>` | | Glob a worker must not change, e.g. `'.env*'`; repeatable. | None |
+| `--max-changed-files <N>` | | Exclude a worker, or discard a repair commit, that changes more than N files. | No limit |
+| `--agy-safe` | | Run Antigravity in every role without `--dangerously-skip-permissions`. | Off |
+| `--agy-settings <file>` | | Settings JSON passed to `agy --settings` (permission rules for `--agy-safe`). | None |
 | `--repair-rounds <0-3>` | | Bounded repair. A worker whose checks fail gets the fenced failing output and fixes its own worktree, then the supervisor re-runs the checks. After integration, a failed check or a `request_changes` verdict sends the combined tree back to the worker agent, which is then verified and reviewed again. One bound covers each loop. Recorded under `repair` in `state.json`. | `0` |
 | `--in-place` | | Run workers directly in workspace instead of Git worktrees. | `false` (isolated worktrees) |
 | `--run-id <uuid>` | | Explicit UUID for the run (must be unique). | Auto-generated UUID |

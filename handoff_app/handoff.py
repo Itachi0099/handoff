@@ -523,7 +523,24 @@ def prepare_isolation(run, state, workspace, count, setup=None, copy_paths=None,
 
 
 def integrate_changes(run, state, base, aggregate):
-    """Merge completed workers' commits, export final.patch, record everything for review."""
+    """Merge completed workers' commits, export final.patch, record everything for review.
+    A worker that changed files outside the run's scope is excluded before merging."""
+    scope_excluded = []
+    for worker in aggregate["workers"]:
+        if worker["status"] != "completed" or not worker.get("commit"):
+            continue
+        violations = scope_violations(state, worker.get("files_changed") or [])
+        if not violations:
+            continue
+        worker.update(status="failed", scope_violations=violations[:20],
+                      error="outside scope: " + "; ".join(violations[:5]))
+        scope_excluded.append(worker["id"])
+        for entry in state.get("workers", []):
+            if entry.get("id") == worker["id"]:
+                entry.update(status="failed", error=worker["error"])
+        save(run / "workers" / worker["id"] / "result.json", worker)
+        journal.record_step(run, "WORKER_EXEC", "FAILED", worker_id=worker["id"],
+                            metadata={"scope_violations": violations[:20]})
     completed = [w for w in aggregate["workers"] if w["status"] == "completed" and w.get("commit")]
     integration = isolation.integrate(base, [{"name": "w" + w["id"], "commit": w["commit"],
                                               "files_changed": w["files_changed"]}
@@ -545,6 +562,9 @@ def integrate_changes(run, state, base, aggregate):
                         "conflicts": sorted(integration["conflicts"]),
                         "excluded_failed_workers": excluded,
                         "workspace_drift": integration["workspace_drift"]}
+    if scope_excluded:
+        state["changes"]["scope_excluded_workers"] = scope_excluded
+        integration["scope_excluded_workers"] = scope_excluded
     return integration
 
 
@@ -1282,6 +1302,21 @@ Use handoff status <run-id> to inspect errors; failed worktrees are kept.""",
     start_parser.add_argument("--independent-review", action="store_true",
                               help="refuse to start unless the reviewer agent differs from the "
                                    "worker agent")
+    start_parser.add_argument("--allow-path", action="append", default=None, metavar="GLOB",
+                              help="workspace-relative glob a worker may change (repeatable); a "
+                                   "worker that changes anything else is excluded at "
+                                   "integration. `*` also matches `/`")
+    start_parser.add_argument("--deny-path", action="append", default=None, metavar="GLOB",
+                              help="glob a worker must not change (repeatable), e.g. '.env*'")
+    start_parser.add_argument("--max-changed-files", type=int, default=None, metavar="N",
+                              help="exclude a worker (or discard a repair) that changes more "
+                                   "than N files")
+    start_parser.add_argument("--agy-safe", action="store_true",
+                              help="run Antigravity without --dangerously-skip-permissions; tool "
+                                   "calls then follow agy's own permission rules")
+    start_parser.add_argument("--agy-settings", type=Path, default=None, metavar="FILE",
+                              help="settings JSON passed to agy --settings, e.g. permission rules "
+                                   "for --agy-safe")
     start_parser.add_argument("--repair-rounds", type=int, default=0, choices=range(0, 4),
                               help="bounded repair loop (0-3, default 0): a worker whose checks "
                                    "fail fixes its own worktree, and a failed integration check "
@@ -1533,7 +1568,10 @@ Completion does not certify that the task succeeded; inspect the results and dif
                   on_complete=args.on_complete, notify=args.notify,
                   reviewer=args.reviewer, reviewer_model=args.reviewer_model,
                   reviewer_effort=args.reviewer_effort,
-                  independent_review=args.independent_review, repair_rounds=args.repair_rounds)
+                  independent_review=args.independent_review, repair_rounds=args.repair_rounds,
+                  allow_paths=args.allow_path, deny_paths=args.deny_path,
+                  max_changed_files=args.max_changed_files, agy_safe=args.agy_safe,
+                  agy_settings=args.agy_settings)
         except ValueError as exc:
             parser.error(str(exc))
         except (KeyboardInterrupt, process_runner.CancelledError):
