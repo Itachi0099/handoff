@@ -200,11 +200,13 @@ def _run_single_worker_attempt(run: Path, state_path: Path, worker_id: str,
                 prev_summary = res_dict.get("summary") or (res_dict.get("result") or {}).get("summary", "")
             context_prefix = (
                 f"[RETRY ATTEMPT {attempt_number + 1} CONTEXT]\n"
-                f"Your previous attempt on this assignment failed with error:\n"
-                f"{prev_err}\n"
+                f"Your previous attempt on this assignment failed with the error below.\n"
+                + handoff.fenced_output(str(prev_err), 4000, kind="the previous attempt's error")
             )
             if prev_summary:
-                context_prefix += f"\nPrevious attempt report:\n{prev_summary}\n"
+                context_prefix += ("\nPrevious attempt report:\n"
+                                   + handoff.fenced_output(str(prev_summary), 4000,
+                                                           kind="the previous attempt's report"))
             context_prefix += "\nPlease inspect the current workspace files, resolve the issues, and fulfill the assignment.\n\n"
             retry_assignment = dict(assignment)
             retry_assignment["worker_prompt"] = context_prefix + assignment.get("worker_prompt", "")

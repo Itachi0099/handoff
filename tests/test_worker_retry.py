@@ -107,6 +107,11 @@ class WorkerRetryTestCase(unittest.TestCase):
         assignment = call_args[1]
         self.assertIn("RETRY ATTEMPT 2 CONTEXT", assignment["worker_prompt"])
         self.assertIn("ImportError: no module named foo", assignment["worker_prompt"])
+        # Worker-written error text is fenced as untrusted data.
+        prompt = assignment["worker_prompt"]
+        self.assertIn("<<<BEGIN UNTRUSTED", prompt)
+        inside = prompt.split("<<<BEGIN UNTRUSTED", 1)[1].split("<<<END UNTRUSTED", 1)[0]
+        self.assertIn("ImportError: no module named foo", inside)
 
         # Verify review was re-run and final.txt was saved
         self.assertTrue(mock_agent_run.called)
