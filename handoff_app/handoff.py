@@ -592,6 +592,30 @@ def integrate_changes(run, state, base, aggregate):
     return integration
 
 
+def fail_without_survivors(run, state, aggregate, integration, allow_terminal_update=False):
+    """When no worker's change survived integration (excluded by path limits, or its merge
+    conflicted), end the run as failed and skip verification, review and repair, as for a
+    run where every worker failed. A completed worker that changed nothing still counts.
+    Returns True when the run was ended."""
+    survivors = (integration.get("merged", []) + integration.get("merged_with_resolution", [])
+                 + integration.get("empty", []))
+    if survivors:
+        return False
+    reasons = [f"Worker {w['id']}: {w.get('error', 'failed')}"
+               for w in aggregate["workers"] if w.get("status") in ("failed", "timed_out")]
+    if integration.get("conflicts"):
+        reasons.append("Integration conflicts: " + ", ".join(sorted(integration["conflicts"])))
+    for key in ("repair", "review"):
+        state.pop(key, None)
+    state.update(status="failed", completed_at=time.time(),
+                 error="No worker survived integration (path limits or merge conflicts); "
+                       "verification and review were skipped.\n" + "\n".join(reasons))
+    state["final"] = state["error"]
+    (run / "final.txt").write_text(state["final"] + "\n")
+    save(run / "state.json", state, allow_terminal_update=allow_terminal_update)
+    return True
+
+
 def supervise(run):
     state = json.loads((run / "state.json").read_text())
     if state.get("status") != "delegated":
@@ -670,6 +694,11 @@ def _supervise(run, state):
             journal.record_step(run, "MERGE", "COMPLETED",
                                 metadata={"conflicts": integration.get("conflicts", []),
                                           "merged": integration.get("merged", [])})
+            save(run / "aggregate.json", aggregate)
+            state["workers_finished_at"] = time.time()
+            if fail_without_survivors(run, state, aggregate, integration):
+                print(state["error"], file=sys.stderr)
+                return
         save(run / "aggregate.json", aggregate)
         state["status"] = "resuming"
         state["workers_finished_at"] = time.time()
@@ -1355,7 +1384,8 @@ options. The adapter is verified with agy 1.2.15. Gemini is checked for its head
 options (gemini 0.71) and, with Vertex AI auth, for a project and location.
 Install dependencies and generate required clients in isolated worktrees before
 testing; --verify-cmd selects checks and does not prepare dependencies.
-If every worker fails, the run ends as failed and skips verification and lead review.
+If every worker fails, or none survives integration (path limits, merge conflicts),
+the run ends as failed and skips verification, lead review and repair.
 Use handoff status <run-id> to inspect errors; failed worktrees are kept.""",
         formatter_class=argparse.RawDescriptionHelpFormatter
     )

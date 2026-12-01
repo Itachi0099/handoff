@@ -105,7 +105,7 @@ handoff status --list        # List recent runs across the workspace
 - `resuming`: Lead review agent evaluating integrated changes.
 - `completed`: All workers and review finished without errors, the integration checks passed, and the review verdict was `approve`.
 - `completed_with_errors`: Review finished, but one or more workers failed or were excluded (scope), a merge conflicted, the integration checks failed, or the review verdict was `request_changes` and repair rounds (if any) did not clear it.
-- `failed`: Planning, preparation, integration, or review suffered an unrecoverable failure, including a review that did not return a `review.schema.json` verdict, or no worker succeeded.
+- `failed`: Planning, preparation, integration, or review suffered an unrecoverable failure, including a review that did not return a `review.schema.json` verdict, or no worker's change survived (every worker failed, was excluded by a path limit, or conflicted); verification, review and repair are then skipped.
 - `cancelled`: Run was cancelled via `handoff cancel`.
 
 ---

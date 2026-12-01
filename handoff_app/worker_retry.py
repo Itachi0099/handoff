@@ -92,8 +92,13 @@ def finalize_run(run: Path, state: dict, base, aggregate: dict, workspace: Path)
                             metadata={"conflicts": integration.get("conflicts", []),
                                       "merged": integration.get("merged", [])})
         handoff.save(run / "aggregate.json", aggregate)
-
-    state = read_json(state_path) or state
+        if handoff.fail_without_survivors(run, state, aggregate, integration,
+                                          allow_terminal_update=True):
+            return {"status": state["status"], "final": state["final"]}
+    else:
+        state = read_json(state_path) or state
+    # Keep the in-memory state after integration: integrate_changes records the new
+    # integration (changes, scope exclusions) on it, and a reload would drop that.
     state["status"] = "resuming"
     handoff.save(state_path, state, allow_terminal_update=True)
     handoff.finish_run(run, state, base, integration, aggregate, workspace,

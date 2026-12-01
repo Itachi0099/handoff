@@ -224,6 +224,14 @@ class RepairLoopTests(unittest.TestCase):
         self.assertEqual(state["repair"], {"max_rounds": 1, "rounds_used": 0, "reasons": []})
         self.assertEqual(state["review"]["verdict"], "approve")
 
+    def test_retry_records_the_new_integration(self):
+        run = self.start()
+        state = self.supervise(run)
+        state["changes"]["merged"] = ["stale"]
+        handoff.save(run / "state.json", state, allow_terminal_update=True)
+        state = self.refinish(run)
+        self.assertEqual(state["changes"]["merged"], ["w01"])
+
     def test_retry_whose_review_raises_keeps_no_old_verdict(self):
         self.reviews = ["request_changes"]
         run = self.start()

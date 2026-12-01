@@ -161,6 +161,20 @@ class IntegrationScopeTests(ScopeHarness):
         summary = json.loads((run / "completion.json").read_text())["summary"]
         self.assertEqual(summary["changes"]["scope_excluded_workers"], ["02"])
 
+    def test_every_worker_outside_scope_fails_the_run_without_verify_or_review(self):
+        run = self.start(["a.txt", "b.txt"], deny_paths=["*.txt"], verify_cmd="true",
+                         repair_rounds=1)
+        state = self.supervise(run)
+        self.assertEqual(state["status"], "failed")
+        self.assertIn("No worker survived integration", state["error"])
+        self.assertEqual([role for role, _ in self.options_seen], ["follower", "follower"])
+        self.assertFalse((run / "verification.json").exists())
+        self.assertNotIn("review", state)
+        self.assertNotIn("repair", state)
+        steps = {entry["step"] for entry in handoff.journal.read_journal(run)}
+        self.assertFalse(steps & {"VERIFY", "REVIEW", "REPAIR"})
+        self.assertEqual((run / "final.txt").read_text().strip(), state["error"].strip())
+
     def test_repair_outside_scope_is_discarded(self):
         self.reviews = ["request_changes", "approve"]
         run = self.start(["a.txt"], allow_paths=["a.txt"], repair_rounds=1)
