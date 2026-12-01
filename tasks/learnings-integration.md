@@ -114,15 +114,15 @@ written under an owner lock by `handoff.save`.
 
 ### 3. Stronger gates (priority 3)
 
-- [ ] `--verify-cmd` repeatable; each command's exit code recorded; all must pass.
-- [ ] A user-supplied verify command runs through `/bin/sh -c`, so the README's
+- [x] `--verify-cmd` repeatable; each command's exit code recorded; all must pass.
+- [x] A user-supplied verify command runs through `/bin/sh -c`, so the README's
       `cd backend && bun test` example works (it could not under `shlex.split`).
-- [ ] `--reviewer`, `--reviewer-model`, `--reviewer-effort`; `--independent-review` refuses a
+- [x] `--reviewer`, `--reviewer-model`, `--reviewer-effort`; `--independent-review` refuses a
       reviewer that is the worker agent.
-- [ ] Structured review verdict (`schemas/review.schema.json`), rendered into `final.txt`.
-- [ ] `--repair-rounds N` (0 to 3, default 0): worker-level repair on verify failure, run-level
+- [x] Structured review verdict (`schemas/review.schema.json`), rendered into `final.txt`.
+- [x] `--repair-rounds N` (0 to 3, default 0): worker-level repair on verify failure, run-level
       repair on integration verify failure or a "request changes" verdict.
-- [ ] Tests added and passing.
+- [x] Tests added and passing.
 
 ### 4. Safety for unattended workers (priority 4)
 
@@ -151,3 +151,5 @@ written under an owner lock by `handoff.save`.
 | Feature 2 (board, gates) | `python3 -m unittest discover -s tests` | 28.2 s | 193 run, OK, 1 skipped |
 | Feature 2 | 5 standalone scripts | 0.1 + 4.2 + 2.9 + 3.8 + 1.0 s | all exit 0 |
 | Feature 2 manual | dashboard on port 8799 against 61 existing runs, then stopped | ~3 s | `/` 200, lanes 56 done / 5 needs you, rebinding Host 403 |
+| Feature 3 (gates) | `python3 -m unittest discover -s tests` | 29.7 s | 202 run, OK, 1 skipped |
+| Feature 3 | 5 standalone scripts | 0.1 + 4.5 + 2.8 + 3.7 + 1.1 s | all exit 0 |

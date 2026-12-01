@@ -64,9 +64,14 @@ class VerificationResult:
     stdout: str
     stderr: str
     error_message: Optional[str] = None
+    # Per-command outcomes when a suite of several commands ran (None for a single command).
+    commands: Optional[List[Dict[str, Any]]] = None
 
     def to_dict(self) -> Dict[str, Any]:
-        return asdict(self)
+        data = asdict(self)
+        if data.get("commands") is None:
+            data.pop("commands")
+        return data
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "VerificationResult":
@@ -78,6 +83,7 @@ class VerificationResult:
             stdout=str(data.get("stdout", "")),
             stderr=str(data.get("stderr", "")),
             error_message=data.get("error_message"),
+            commands=data.get("commands"),
         )
 
 
@@ -175,6 +181,58 @@ def detect_verification_command(cwd: Union[Path, str]) -> Optional[str]:
     return None
 
 
+SHELL_SYNTAX = re.compile(r"[;&|<>`$]|^\s*cd\s|\bexport\s")
+
+
+def command_argv(command: str) -> List[str]:
+    """Plain commands run without a shell. A command written with shell syntax, such as the
+    README's `cd backend && bun test`, runs through /bin/sh -c: it is the user's own setting,
+    never text from an agent, and shlex.split would hand `&&` to the first program."""
+    if SHELL_SYNTAX.search(command):
+        return ["/bin/sh", "-c", command]
+    return shlex.split(command)
+
+
+def commands_from(value: Union[None, str, List[str]]) -> List[Optional[str]]:
+    """verify_cmd as stored in state: None (detect), one string, or a list of strings."""
+    if value is None:
+        return [None]
+    if isinstance(value, str):
+        return [value] if value.strip() else [None]
+    items = [item for item in value if isinstance(item, str) and item.strip()]
+    return items or [None]
+
+
+def run_checks(
+    cwd: Union[Path, str],
+    verify_cmd: Union[None, str, List[str]] = None,
+    timeout: int = 300,
+    cancel_path: Optional[Union[Path, str]] = None,
+) -> Optional[VerificationResult]:
+    """Run every configured check in order, stopping at the first failure. The supervisor
+    records each exit code itself; an agent's claim that tests pass has no effect."""
+    commands = commands_from(verify_cmd)
+    if len(commands) == 1:
+        return run_verification(cwd, command=commands[0], timeout=timeout, cancel_path=cancel_path)
+    outcomes, last = [], None
+    for command in commands:
+        last = run_verification(cwd, command=command, timeout=timeout, cancel_path=cancel_path)
+        outcomes.append({"command": last.command, "exit_code": last.exit_code,
+                         "passed": last.passed, "duration_seconds": round(last.duration_seconds, 3)})
+        if not last.passed:
+            break
+    passed = all(item["passed"] for item in outcomes) and len(outcomes) == len(commands)
+    return VerificationResult(
+        passed=passed,
+        command=" ; ".join(item["command"] for item in outcomes),
+        exit_code=0 if passed else last.exit_code,
+        duration_seconds=sum(item["duration_seconds"] for item in outcomes),
+        stdout=last.stdout, stderr=last.stderr,
+        error_message=None if passed else f"{last.command}: {last.error_message}",
+        commands=outcomes,
+    )
+
+
 def run_verification(
     cwd: Union[Path, str],
     command: Optional[str] = None,
@@ -217,7 +275,7 @@ def run_verification(
     proc = None
     try:
         proc = subprocess.Popen(
-            shlex.split(effective_cmd),
+            command_argv(effective_cmd),
             cwd=str(path),
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,

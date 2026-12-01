@@ -1,0 +1,12 @@
+{
+  "type": "object",
+  "properties": {
+    "verdict": {"type": "string", "enum": ["approve", "request_changes"]},
+    "summary": {"type": "string"},
+    "findings": {"type": "array", "items": {"type": "string"}},
+    "required_changes": {"type": "array", "items": {"type": "string"}},
+    "changed_files": {"type": "array", "items": {"type": "string"}}
+  },
+  "required": ["verdict", "summary", "findings", "required_changes", "changed_files"],
+  "additionalProperties": false
+}

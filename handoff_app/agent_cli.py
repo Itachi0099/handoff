@@ -202,7 +202,10 @@ def preflight(agent):
 
 
 def command(agent, model, effort, workspace, prompt, schema, session_id=None, role="leader",
-            add_dirs=()):
+            add_dirs=(), options=None):
+    """options: per-run CLI switches. agy_safe drops --dangerously-skip-permissions from every
+    Antigravity role; agy_settings passes a settings file (permission rules) via --settings."""
+    options = options or {}
     if agent == "codex":
         args = ["codex", "exec", "--skip-git-repo-check", "-C", str(workspace),
                 "-m", model, "--json"]
@@ -222,10 +225,11 @@ def command(agent, model, effort, workspace, prompt, schema, session_id=None, ro
                 "--sandbox"]
         if schema:
             args += ["--json-schema", str(schema)]
-        if role == "follower":
-            args += ["--mode", "accept-edits", "--dangerously-skip-permissions"]
-        else:
-            args += ["--mode", "plan", "--dangerously-skip-permissions"]
+        args += ["--mode", "accept-edits" if role == "follower" else "plan"]
+        if not options.get("agy_safe"):
+            args.append("--dangerously-skip-permissions")
+        if options.get("agy_settings"):
+            args += ["--settings", str(options["agy_settings"])]
         if effort:
             args += ["--effort", effort]
         if session_id:
@@ -286,9 +290,9 @@ def extract(agent, events, schema, require_session=True):
 
 
 def run(agent, model, effort, workspace, prompt, schema, log, session_id=None, role="leader",
-        add_dirs=(), timeout=3600, cancel_path=None, metadata=None):
+        add_dirs=(), timeout=3600, cancel_path=None, metadata=None, options=None):
     args, stdin_text = command(agent, model, effort, workspace, prompt, schema, session_id, role,
-                               add_dirs)
+                               add_dirs, options)
     session_event = None
     final_events = []
     timestamp_path = log.with_suffix(".timestamps.jsonl")

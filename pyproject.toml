@@ -19,6 +19,6 @@ packages = ["handoff_app"]
 
 [tool.setuptools.data-files]
 "share/handoff" = ["handoff.py", "webui.py"]
-"share/handoff/schemas" = ["schemas/handoff.schema.json", "schemas/worker.schema.json"]
+"share/handoff/schemas" = ["schemas/handoff.schema.json", "schemas/worker.schema.json", "schemas/review.schema.json"]
 "share/handoff/web" = ["web/index.html"]
 "share/handoff/web/assets" = ["web/assets/agent-codex.svg", "web/assets/agent-claude.svg", "web/assets/agent-antigravity.svg"]

@@ -23,6 +23,7 @@ VALID_STEPS: frozenset[str] = frozenset({
     "VERIFY",
     "MERGE",
     "REVIEW",
+    "REPAIR",
     "APPLY",
 })
 

@@ -55,6 +55,11 @@ handoff start "Refactor database migrations and repository layer" \
   --lead claude --lead-model opus \
   --worker-agent agy --worker-model gemini-2.5-pro
 
+# 3b. Owner flow: Claude plans and reviews, Antigravity builds, checks are gates
+handoff start "Add the export endpoint and tests" -w 2 \
+  --lead claude --lead-model opus --worker-agent agy --worker-model <agy-model> \
+  --verify-cmd 'pytest -q' --independent-review --repair-rounds 1 --notify
+
 # 4. Check status of latest run or a specific run ID
 handoff status
 handoff summary <run-id>           # compact checkpoint for a leader to resume from
@@ -133,7 +138,8 @@ When invoked as a follower (`workers_running` status):
 When invoked as the reviewer (`resuming` status):
 - **Integration worktree**: You are placed in the integration worktree containing all merged worker commits.
 - **Verify criteria**: Check each worker's changes (`git diff <base-sha> HEAD`) against its assigned `success_criterion`.
-- **Run checks**: Run automated tests, linters, or compilation commands to verify integration.
+- **Run checks**: The supervisor has already run the verify commands and gives you their exit codes; those are authoritative. Run more checks if they help you judge the criteria.
+- **Verdict**: Return `approve` or `request_changes` with concrete `required_changes` (schema `review.schema.json`). With `--repair-rounds`, a change request goes back to the worker agent and you review again.
 - **Deliverables**: Write a comprehensive, factual review in `final.txt` noting successes, failed workers, or unresolved questions.
 - See detailed guidance in [references/review-and-apply.md](references/review-and-apply.md).
 

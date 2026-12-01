@@ -39,6 +39,10 @@ handoff start "<task>" [options]
 | `--lead-effort <effort>` | `--leader-effort` | Lead reasoning effort (`low`, `medium`, `high`, `default`). | `default` |
 | `--worker-effort <effort>` | `--follower-effort`| Worker reasoning effort (`low`, `medium`, `high`, `default`). | `default` |
 | `--select` | | Interactively prompt for agents and models before starting. | `false` |
+| `--verify-cmd <cmd>` | | Check the supervisor runs itself in each worker and in the integration tree. Repeat for several; they run in order, stop at the first failure, and every exit code is recorded in `verification.json`. A command with shell syntax (`&&`, `;`, `|`, `cd ...`) runs through `/bin/sh -c`; a plain one runs without a shell. | Detected from project files |
+| `--reviewer <agent>` | | Agent for the final review. `--reviewer-model` and `--reviewer-effort` go with it. | The lead agent |
+| `--independent-review` | | Refuse to start when the reviewer agent is the worker agent. | Off |
+| `--repair-rounds <0-3>` | | Bounded repair. A worker whose checks fail gets the fenced failing output and fixes its own worktree, then the supervisor re-runs the checks. After integration, a failed check or a `request_changes` verdict sends the combined tree back to the worker agent, which is then verified and reviewed again. One bound covers each loop. Recorded under `repair` in `state.json`. | `0` |
 | `--in-place` | | Run workers directly in workspace instead of Git worktrees. | `false` (isolated worktrees) |
 | `--run-id <uuid>` | | Explicit UUID for the run (must be unique). | Auto-generated UUID |
 | `--on-complete <JSON argv>` | | Launch a detached Python waiter which invokes this notifier with completion JSON on stdin, without a shell. | Disabled |
