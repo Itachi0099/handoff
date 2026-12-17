@@ -1,0 +1,106 @@
+/* Semantic colors shared with the existing activity and diff views. */
+:root[data-theme="light"] {
+  --bg:#f7f8fb; --paper:#fff; --raised:#f1f3f8; --line:#d9dde7;
+  --ink:#191b24; --muted:#5f6576; --accent:#6045db; --blue:#5940cb;
+  --green:#107450; --red:#b33146; --amber:#905a03; --primary-ink:white;
+}
+:root[data-theme="dark"] {
+  --bg:#090a0d; --paper:#101216; --raised:#171a20; --line:#262a33;
+  --ink:#f2f3f5; --muted:#9299a8; --accent:#8b7cff; --blue:#afa4ff;
+  --green:#43c994; --red:#f16d78; --amber:#e6b85c; --primary-ink:#090a0d;
+}
+:root[data-theme] {
+  --mono:ui-monospace,"SF Mono",Menlo,monospace;
+  --side:var(--paper); --card-bg:var(--raised); --card-border:var(--line);
+  --card-lead:var(--raised); --card-worker:var(--paper);
+  --card-hover:color-mix(in srgb,var(--ink) 6%,var(--paper));
+  --card-active:color-mix(in srgb,var(--accent) 14%,var(--paper));
+  --border-field:color-mix(in srgb,var(--muted) 30%,var(--line));
+  --border-secondary:var(--border-field); --toggle-bg:var(--bg);
+  --toggle-hover:var(--raised); --toggle-color:var(--muted);
+  --option-border:var(--line); --option-hover:var(--card-active);
+  --heading-color:var(--ink); --eyebrow-color:var(--muted);
+  --pill-bg:var(--line); --pill-color:var(--ink);
+  --pill-completed-bg:color-mix(in srgb,var(--green) 12%,var(--paper));
+  --pill-completed-color:var(--green); --pill-running-bg:var(--card-active);
+  --pill-running-color:var(--blue); --pill-failed-color:var(--red);
+  --pill-failed-bg:color-mix(in srgb,var(--red) 12%,var(--paper));
+  --tree-line:var(--border-field); --tree-node-border:var(--accent);
+  --table-border:var(--line); --table-code-bg:var(--raised); --raw-bg:var(--bg);
+  --entry-border:var(--line); --entry-strong:var(--blue); --readable-title:var(--ink);
+  --toggle-btn-selected-bg:var(--card-active);
+  --diff-scope-active-bg:var(--card-active); --diff-scope-active-color:var(--blue);
+  --diff-file-active-bg:var(--card-active); --diff-file-header-bg:var(--raised);
+  --diff-add-bg:var(--pill-completed-bg); --diff-add-color:var(--green);
+  --diff-del-bg:var(--pill-failed-bg); --diff-del-color:var(--red);
+  --diff-hunk-bg:var(--card-active); --diff-hunk-color:var(--blue);
+  --model-id-color:var(--muted); --live-dot:var(--green); --live-dot-off:var(--muted);
+  accent-color:var(--accent);
+}
+body { font:14px/1.48 system-ui,sans-serif; font-variant-numeric:tabular-nums; }
+h1,.task-heading,.brand strong,h2 { font-family:inherit; font-weight:630; letter-spacing:-.032em; }
+h2 { font-size:17px; }
+main { padding:34px clamp(20px,3vw,52px) 72px; }
+.brand { flex-wrap:wrap; }
+.brand strong { display:flex; align-items:center; gap:7px; font-size:18px; margin-right:auto; }
+.brand>svg,.brand strong svg { color:var(--accent); width:22px; height:22px; }
+:root[data-theme] .theme-btn.active { color:var(--blue); background:var(--raised); }
+.sidebar-toggle { color:var(--muted); border-right:1px solid var(--line); }
+.sidebar-toggle:hover { color:var(--ink); }
+.primary { background:var(--accent); border-color:var(--accent); color:var(--primary-ink); }
+.primary:hover { background:var(--accent); filter:brightness(1.07); }
+.text-button,.task-disclosure-btn { color:var(--blue); }
+aside :is(#workspace-filter,#commands,#new,#board,.search) {
+  width:100%; min-height:36px; margin:0 0 8px; font-size:13px;
+  border-radius:7px; padding:7px 10px;
+}
+aside #workspace-filter,aside #commands,.search,.field {
+  background:var(--bg); color:var(--ink); border:1px solid var(--border-field);
+}
+aside #commands:hover { background:var(--card-hover); }
+aside #board[aria-current] { color:var(--blue); border-color:transparent; }
+aside .search { margin:10px 0 16px; font-size:12px; }
+.run { padding:10px; border-radius:6px; }
+.run.active,.diff-scope-btn.active { border-color:var(--accent); }
+.run-title { font-weight:550; }
+.run-meta { font-size:11px; }
+.pill,.eyebrow,.gate h3 { font:550 10.5px/1.4 var(--mono); letter-spacing:.035em; }
+.run-tab[aria-selected="true"] { border-color:var(--accent); border-bottom-width:2px; }
+.run-tabs { overflow-x:auto; }
+.run-tab { font-size:13px; }
+.section-head,.board-head,.topline { flex-wrap:wrap; }
+.board-head { margin-bottom:26px; border-bottom:1px solid var(--line); padding-bottom:21px; }
+.board-head h1 { font-size:clamp(24px,2.3vw,32px); }
+.board-lanes { background:transparent; border:none; gap:18px; }
+.lane { padding:0; border:none; }
+.lane-head { font-size:14px; font-weight:600; margin:0 2px 15px; }
+.lane-head .run-count { margin-left:2px; padding:1px 6px; background:var(--raised); color:var(--muted); border-radius:5px; font-family:var(--mono); }
+.lane-dot { height:11px; width:11px; background:transparent; border:2px solid var(--green); }
+.lane.needs_you .lane-dot { border-color:var(--amber); border-radius:3px; transform:rotate(45deg); }
+.lane.working .lane-dot { border-color:var(--accent); background:transparent; border-right-color:var(--line); }
+.board-lanes .lane .board-card {
+  background:var(--paper); padding:16px; margin-bottom:11px;
+  border:1px solid var(--line); border-radius:10px;
+}
+.board-lanes .lane .board-card:is(:hover,:focus-visible) { border-color:var(--accent); background:var(--raised); }
+.board-card .topline { gap:6px; }
+.board-card .topline .run-meta { font-family:var(--mono); overflow-wrap:anywhere; }
+.board-card .run-title { font-size:15px; margin:15px 0 9px; letter-spacing:-.015em; font-weight:590; }
+.board-card .reason { color:var(--muted); }
+.board-card>.run-meta { border-top:1px solid var(--line); margin-top:15px; padding-top:12px; line-height:1.6; }
+.lane .empty { border:1px dashed var(--border-field); border-radius:9px; padding:26px 12px; text-align:center; color:var(--muted); }
+@media(max-width:720px) {
+  main { padding:20px 14px 60px; }
+  .panel { padding:13px; }
+  .run-tab { padding-inline:9px; }
+  .run-tabs { gap:3px; }
+  .board-head { gap:6px; margin-bottom:18px; padding-bottom:14px; }
+  .theme-btn { width:32px; height:32px; }
+  .lane-head { margin-bottom:10px; }
+}
+@media(prefers-reduced-motion:no-preference) {
+  button { transition:background-color .14s,border-color .14s,color .14s; }
+}
+@media(prefers-reduced-motion:reduce) {
+  *,*::before,*::after { animation:none!important; transition:none!important; scroll-behavior:auto!important; }
+}

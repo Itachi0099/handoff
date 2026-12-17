@@ -759,6 +759,28 @@
     .next-commands code { display:block; padding:5px 8px; margin-top:4px; background:var(--table-code-bg); border-radius:5px; }
     .lane-notice { margin-top:12px; }
     .check-row { display:flex; align-items:center; gap:6px; font-size:13px; margin:6px 0; }
+#palette { width:min(540px,90vw); padding:12px; background:var(--card-bg); color:var(--ink); border:1px solid var(--line); border-radius:14px; box-shadow:0 24px 80px #0006 }
+#palette::backdrop { background:#04050a99 }
+#palette input {width:100%;font-size:16px}
+#palette .choices {max-height:48vh;overflow:auto;margin:10px 0}
+#palette button {display:block;width:100%;text-align:left;padding:10px;color:inherit;background:none;border:0;border-radius:6px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#palette button:is(:hover,:focus-visible) {background:var(--card-hover);outline-offset:-2px}
+#palette .muted {font-size:12px;white-space:pre-wrap;padding:5px}
+#workspace-filter,#commands {width:100%;min-width:0}
+#commands {display:flex;justify-content:space-between;align-items:center}
+#commands kbd {font-size:11px;color:var(--muted)}
+.brand strong {display:flex;align-items:center;gap:7px}
+.brand svg.mark {color:#8b7cff;flex:none}
+    .plan-doc-section[hidden],.plan-doc-section [hidden] {display:none}
+    summary.diff-file-header {cursor:pointer}
+    summary.diff-file-header::before {content:"▸";margin-right:6px}
+    details[open]>summary.diff-file-header::before {content:"▾"}
+    summary.diff-file-header .muted {margin-left:auto}
+    @media(max-width:720px){
+      .sidebar-toggle::after{content:"Handoff";font-weight:650;margin-left:10px}
+      aside{max-height:65vh}
+      .mc-flow .mc-bar{padding-inline:10px}
+    }
   </style>
   <link rel="stylesheet" href="/assets/mission.css">
   <link rel="stylesheet" href="/assets/graph.css">
@@ -773,7 +795,7 @@
       </button>
     <aside id="sidebar-content" aria-label="Handoff runs">
       <div class="brand">
-        <strong>Handoff</strong>
+        <strong><svg class="mark" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M3 3v12l8-8v8M21 21V9l-8 8V9"/></svg>Handoff</strong>
         <div class="theme-toggle-group" role="radiogroup" aria-label="Color theme">
           <button type="button" class="theme-btn" data-set-theme="light" title="Light theme" aria-label="Light theme" aria-checked="false" role="radio">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
@@ -788,6 +810,8 @@
       </div>
       <button id="new" class="primary new-button" type="button">New handoff</button>
       <button id="board" class="secondary board-button" type="button">Board</button>
+      <button id="commands" class="secondary" aria-keyshortcuts="Meta+k Control+k">Commands <kbd>⌘ K</kbd></button>
+      <select class="field" id="workspace-filter" aria-label="Filter by workspace"><option value="">All workspaces</option></select>
       <input id="search" class="search" type="search" placeholder="Find a task or workspace" aria-label="Find a task or workspace">
       <div id="runs" aria-live="polite"></div>
     </aside>
@@ -801,8 +825,8 @@
     let diffScope='combined', diffFiles=[], diffSelectedFile='all', diffLoading=false, diffError=null, diffRunId=null, actionOutcome=null;
     const shell=document.querySelector('.shell'),sidebarToggle=document.getElementById('sidebar-toggle'),sidebarResizer=document.getElementById('sidebar-resizer');
     const sidebarWidthKey='handoff-sidebar-width',sidebarCollapsedKey='handoff-sidebar-collapsed';
-    let sidebarWidth=Number(localStorage.getItem(sidebarWidthKey))||208;
-    let sidebarCollapsed=localStorage.getItem(sidebarCollapsedKey)==='true';
+    let sidebarWidth=Number(localStorage.getItem(sidebarWidthKey))||264;
+    let sidebarCollapsed=matchMedia('(max-width:720px)').matches||localStorage.getItem(sidebarCollapsedKey)==='true';
     function setSidebarWidth(value){
       const max=Math.max(208,Math.min(480,window.innerWidth-360));
       sidebarWidth=Math.round(Math.max(208,Math.min(max,value)));
@@ -822,10 +846,10 @@
       sidebarToggle.setAttribute('aria-label',label);
       sidebarToggle.title=label;
       document.getElementById('sidebar-toggle-arrow').setAttribute('d',sidebarCollapsed?'m13 9 3 3-3 3':'m16 9-3 3 3 3');
-      localStorage.setItem(sidebarCollapsedKey,String(sidebarCollapsed));
+
       refreshActivitySplit();
     }
-    sidebarToggle.onclick=()=>{sidebarCollapsed=!sidebarCollapsed;updateSidebar();};
+    sidebarToggle.onclick=()=>{sidebarCollapsed=!sidebarCollapsed;localStorage.setItem(sidebarCollapsedKey,String(sidebarCollapsed));updateSidebar();};
     sidebarResizer.addEventListener('pointerdown',event=>{
       if(event.button!==0)return;
       event.preventDefault();sidebarResizer.focus();sidebarResizer.classList.add('dragging');
@@ -954,14 +978,33 @@
       };
       group.append(heading,body);return {group,body};
     }
+    const workspaceFilter=document.getElementById('workspace-filter');
+    workspaceFilter.onchange=()=>{searchEl.value='';renderBoard();};
+    function syncWorkspaces(){
+      const paths=[...new Set(runs.map(run=>run.workspace).filter(Boolean))].sort();
+      const current=workspaceFilter.value;
+      if(JSON.stringify(paths)===workspaceFilter.dataset.paths)return;
+      workspaceFilter.dataset.paths=JSON.stringify(paths);
+      workspaceFilter.replaceChildren(new Option('All workspaces',''));
+      for(const path of paths){
+        const label=paths.some(other=>other!==path&&short(other)===short(path))?path:short(path);
+        workspaceFilter.add(new Option(label,path));
+      }
+      if(paths.includes(current))workspaceFilter.value=current;
+    }
+    function matchingRuns(){
+      const query=searchEl.value.trim().toLowerCase();
+      return runs.filter(run=>(!workspaceFilter.value||workspaceFilter.value===run.workspace)&&
+        [run.task,run.workspace,run.project,run.worktree,run.branch,run.id].join(' ').toLowerCase().includes(query));
+    }
     function renderRuns(){
       const focused=runsEl.contains(document.activeElement)?document.activeElement:null;
       const focusedGroup=focused?.getAttribute('aria-controls');
       const focusedRun=focused?.dataset?.runId;
       runsEl.replaceChildren();
       const filter=searchEl.value.trim().toLowerCase();
-      const matches=runs.filter(run=>[run.task,run.workspace,run.project,run.worktree,run.branch,run.id].join(' ').toLowerCase().includes(filter));
-      if(!matches.length){runsEl.append(el('div','empty',runs.length?'No matching runs':'No chats yet. Start one above.'));return;}
+      const matches=matchingRuns();
+      if(!matches.length){runsEl.append(el('div','empty',runs.length?'No matching runs':'No runs yet. Start one above.'));return;}
       const groups=new Map();for(const run of matches){const project=run.project||run.workspace;if(!groups.has(project))groups.set(project,[]);groups.get(project).push(run);}
       for(const [project,items] of groups){
         const parent=workspaceGroup('project:'+project,short(project),project,items,filter);
@@ -986,7 +1029,7 @@
     function agentSelect(id){const wrap=el('div','agent-select'),node=select(id),icon=el('img','agent-select-icon'),account=el('div','agent-account');icon.alt='';account.setAttribute('aria-live','polite');wrap.append(icon,node,account);
       const update=()=>{icon.hidden=!icons[node.value];if(!icon.hidden)icon.src=icons[node.value];const info=options?.agents?.[node.value],identity=info?.account||{};account.replaceChildren();
         if(!info?.installed){account.textContent='CLI not installed';return;}
-        account.textContent='Signed in';account.title=[identity.email,identity.method,identity.organization].filter(Boolean).join(' · ')||'Authentication available';};node.addEventListener('change',update);return {wrap,node,update};}
+        account.textContent=identity.method?'Configured · '+identity.method:'CLI installed · Sign-in unverified';};node.addEventListener('change',update);return {wrap,node,update};}
     function modelPicker(id){const wrap=el('div','model-control'),input=el('input','field'),toggle=el('button','model-toggle'),list=el('div','model-options');
       input.id=id;input.required=true;input.autocomplete='off';input.spellcheck=false;input.setAttribute('role','combobox');input.setAttribute('aria-autocomplete','list');input.setAttribute('aria-controls',id+'-options');input.setAttribute('aria-expanded','false');
       toggle.type='button';toggle.setAttribute('aria-label','Show models');list.id=id+'-options';list.setAttribute('role','listbox');list.hidden=true;wrap.append(input,toggle,list);
@@ -1138,7 +1181,7 @@
       installed.textContent=Object.values(options.agents).filter(info=>info.installed).length+' agents available';
       fillSelect(leader,agentItems);fillSelect(follower,agentItems);leaderChoice.update();followerChoice.update();
       for(const path of options.workspaces){const option=el('option');option.value=path;suggestions.append(option);}
-      workspace.value=options.workspaces[0]||options.default_workspace||'';
+      workspace.value=workspaceFilter.value||options.workspaces[0]||options.default_workspace||'';
       async function loadModels(agent,picker,effort,preferred){
         const requested=agent.value,token=picker.requestToken=(picker.requestToken||0)+1;picker.input.value=preferred||'';picker.setModels([]);fillSelect(effort,[['default','CLI default effort']],'default');
         try{const data=await json('/api/models?agent='+encodeURIComponent(requested)+'&model='+encodeURIComponent(picker.input.value));if(agent.value!==requested||picker.requestToken!==token)return;
@@ -1255,7 +1298,7 @@
       closeBtn.type = 'button';
       closeBtn.setAttribute('aria-label', 'Close dialog');
       closeBtn.onclick = () => backdrop.remove();
-      header.append(closeBtn);
+      header.firstChild.id='retry-modal-title';header.append(closeBtn);
 
       const body = el('div', 'modal-body');
       body.append(el('p', 'modal-worker-title', worker.title || ('Assignment ' + worker.id)));
@@ -1370,7 +1413,7 @@
       };
 
       document.body.append(backdrop);
-      setTimeout(() => confirmBtn.focus(), 50);
+      setTimeout(() => closeBtn.focus(), 50);
     }
     function agentCard({role,title,status,agent,model,effort,stage,detail,meta,isLastWorker,isShadowAttempt,attemptNumber,onRetry}){
       const card=el('article','agent-card '+role+(isShadowAttempt?' shadow-attempt':'')+(scope===stage&&!isShadowAttempt?' active':''));
@@ -1506,8 +1549,9 @@
       viewer.setAttribute('role','region');
       viewer.setAttribute('aria-label','Diff contents');
       for(const file of filesToShow){
-        const fileBox=el('div','diff-file');
-        const fHead=el('div','diff-file-header');
+        const fileBox=el('details','diff-file');
+        fileBox.open=true;
+        const fHead=el('summary','diff-file-header');
         fHead.append(el('span','',file.name));
         fHead.append(el('span','muted','+'+file.additions+' / -'+file.deletions));
         fileBox.append(fHead);
@@ -1679,7 +1723,7 @@
       if(canApply){
         const applyBtn=el('button','primary','Apply Changes');
         applyBtn.type='button';
-        applyBtn.onclick=()=>executeAction('apply',{dry_run:false,keep:false},'Applying changes to workspace…');
+        applyBtn.onclick=()=>executeAction('apply',{dry_run:false,keep:false},'Applying changes to workspace…','Apply this patch to '+state.workspace+'? Review the Changes tab and dry-run result first.');
         const dryRunBtn=el('button','secondary','Dry-Run');
         dryRunBtn.type='button';
         dryRunBtn.onclick=()=>executeAction('apply',{dry_run:true,keep:false},'Testing patch with dry-run…');
@@ -1771,7 +1815,7 @@
             model:worker.model,
             effort:worker.effort,
             stage:'worker:'+worker.id,
-            detail:readableResult(result.error||result.result?.summary||worker.criterion||'Waiting for assignment'),
+            detail:readableResult(result.error||result.result?.summary||result.summary||worker.criterion||(worker.status==='pending'?'Waiting for assignment':'')),
             meta:[Array.isArray(result.files_changed)?result.files_changed.length+' file'+(result.files_changed.length===1?'':'s'):null,result.verification_result?'verify '+(result.verification_result.passed?'ok':'failed, exit '+result.verification_result.exit_code):null,result.repair_rounds?'repaired ×'+result.repair_rounds:null,tokens+' tokens',Number.isFinite(worker.cost_usd)?'$'+worker.cost_usd.toFixed(2):null,result.finished_at?new Date(result.finished_at*1000).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}):null].filter(Boolean).join(' · '),
             isLastWorker:isLast,
             isShadowAttempt:false,
@@ -1785,7 +1829,8 @@
       }else{
         flow.append(el('div','connector'));
       }
-      flow.append(agentCard({role:'review',title:'Review and synthesis',status:data.final?'completed':state.status==='resuming'?'resuming':'pending',agent:leader,model:leadModel,effort:leadEffort,stage:'resume',detail:data.final?'':'One review after all workers finish',meta:leaderTokens('resume')+' tokens'}));
+      const reviewer=data.summary?.review?.reviewer||state.reviewer||leader;
+      flow.append(agentCard({role:'review',title:'Review and synthesis',status:data.final?'completed':state.status==='resuming'?'resuming':'pending',agent:reviewer,model:state.reviewer_model||(reviewer===leader?leadModel:null),effort:reviewer===leader?leadEffort:null,stage:'resume',detail:data.final?'':'One review after all workers finish',meta:leaderTokens('resume')+' tokens'}));
       sequence.id='agent-workflow';sequence.append(flow);layout.append(sequence,activitySplitterFor(layout));
 
       const summary=el('section','panel');const sumHead=el('div','section-head');sumHead.append(el('h2','','Run summary'));summary.append(sumHead);
@@ -1795,14 +1840,14 @@
       const reportedTokens=data.workers.map(worker=>worker.token_count).filter(Number.isFinite);
       const tokens=reportedTokens.length?reportedTokens.reduce((total,count)=>total+count,0):null;
       const workerTokens=tokenText(tokens,{active:isActive,started:data.workers.some(worker=>worker.status!=='pending')})+(reportedTokens.length&&data.workers.some(worker=>worker.status!=='pending'&&!Number.isFinite(worker.token_count))?' (partial)':'');
-      const elapsed=(state.completed_at||Date.now()/1000)-state.started_at;
+      const elapsed=(state.completed_at??(isActive?Date.now()/1000:NaN))-state.started_at;
       const metrics=el('div','summary-metrics');
       const summaryItems = [[String(completed),'workers completed']];
       if(timedOut>0)summaryItems.push([String(timedOut),'timed out']);
       if(failed>0||timedOut===0)summaryItems.push([String(failed),'failed']);
       summaryItems.push([workerTokens,'worker tokens'],[leaderTokens('plan'),'leader planning tokens'],[leaderTokens('resume'),'leader review tokens']);
       if(data.leader_usage?.repair?.started)summaryItems.push([tokenText(data.leader_usage.repair.total_tokens),'repair agent tokens']);
-      summaryItems.push([Number.isFinite(elapsed)&&elapsed>=0?Math.round(elapsed/60)+'m '+Math.round(elapsed%60)+'s':'Pending','duration']);
+      summaryItems.push([Number.isFinite(elapsed)&&elapsed>=0?Math.floor(elapsed/60)+'m '+Math.floor(elapsed%60)+'s':'Pending','duration']);
       for(const [value,label] of summaryItems){
         const metric=el('div','summary-metric');metric.append(el('strong','',value),el('span','',label));metrics.append(metric);
       }
@@ -1824,7 +1869,13 @@
       if(rawDataString){const raw=el('details','raw-disclosure'),copyBtn=el('button','secondary','Copy raw output');copyBtn.type='button';copyBtn.onclick=async()=>{try{await navigator.clipboard.writeText(rawDataString);copyBtn.textContent='Copied';}catch(_error){copyBtn.textContent='Could not copy';}};const actions=el('div','raw-actions');actions.append(copyBtn);raw.append(el('summary','','Raw output'),actions,el('pre','raw-pre',rawDataString));details.append(raw);}
       summary.append(details);
       const gatesPanel=el('section','panel');const gatesHead=el('div','section-head');gatesHead.append(el('h2','','Gates'),el('span','eyebrow','Measured by the supervisor'));gatesPanel.append(gatesHead,renderGates(data));
-      panels.summary.append(gatesPanel,summary);
+      const graph=missionGraph(data,stage=>{
+        scope=stage;
+        runTab='activity';
+        render(latest);
+        document.getElementById('activity-agent')?.focus();
+      });
+      panels.summary.append(graph,gatesPanel,summary);
 
       const diffSection=renderDiffSection(data);
       panels.changes.append(diffSection);
@@ -1847,11 +1898,11 @@
       actControls.append(mode);
       activityHead.append(actControls);
 
-      const scopeName=scope==='plan'?'Research and plan':scope==='resume'?'Review and synthesis':selectedWorker?'Worker '+selectedWorker.id+' · '+selectedWorker.title:'Research and plan';
+      const scopeName=scope==='plan'?'Research and plan':scope==='resume'?'Review and synthesis':selectedWorker?'Worker '+selectedWorker.id+' · '+(selectedWorker.title||'Assignment'):'Research and plan';
       const picker=el('div','stage-picker'),pickerLabel=el('label','','Agent'),stageSelect=el('select','field');stageSelect.id='activity-agent';pickerLabel.htmlFor=stageSelect.id;
       for(const [value,label] of [['plan','Research and plan'],...data.workers.map(worker=>['worker:'+worker.id,'Worker '+worker.id+' · '+(worker.title||'Assignment')]),['resume','Review and synthesis']]){const option=el('option','',label);option.value=value;stageSelect.append(option);}
       stageSelect.value=scope;stageSelect.onchange=()=>{scope=stageSelect.value;render(latest);document.getElementById('activity-agent')?.focus({preventScroll:true});};picker.append(pickerLabel,stageSelect);
-      activity.append(activityHead,picker,el('p','sub',scopeName+' · '+(scope.startsWith('worker:')?modelText(selectedWorker?.agent,selectedWorker?.model,selectedWorker?.effort):modelText(leader,leadModel,leadEffort))));
+      activity.append(activityHead,picker,el('p','sub',scopeName+' · '+(scope.startsWith('worker:')?modelText(selectedWorker?.agent,selectedWorker?.model,selectedWorker?.effort):scope==='resume'?modelText(reviewer,state.reviewer_model||(reviewer===leader?leadModel:null),reviewer===leader?leadEffort:null):modelText(leader,leadModel,leadEffort))));
       const feed=el('div','feed');feed.style.marginTop='13px';const rows=data.activity.filter(event=>event.stage===scope&&(rawActivity||!['STARTED','ACTIVE','item.started'].includes(event.state)));
       if(rows.length){for(const event of [...rows].reverse())feed.append(rawActivity?activityRow(event):readableActivityRow(event));}
       else feed.append(el('div','empty','No activity recorded for this agent yet.'));
@@ -1862,7 +1913,8 @@
     }
     async function choose(id){
       document.getElementById('board').removeAttribute('aria-current');
-      view='run';selected=id;scope='plan';runTab='summary';connected=false;actionOutcome=null;diffScope='combined';diffFiles=[];diffSelectedFile='all';diffRunId=id;if(live)live.close();live=null;renderRuns();mainEl.replaceChildren(el('div','empty','Loading chat…'));
+      if(matchMedia('(max-width:720px)').matches){sidebarCollapsed=true;updateSidebar();}
+      view='run';selected=id;scope='plan';runTab='summary';connected=false;actionOutcome=null;diffScope='combined';diffFiles=[];diffSelectedFile='all';diffRunId=id;if(live)live.close();live=null;renderRuns();mainEl.replaceChildren(el('div','empty','Loading run…'));
       try{const data=await json('/api/runs/'+encodeURIComponent(id));if(id!==selected||view!=='run')return;render(data);loadDiff(id,null);}
       catch(error){mainEl.replaceChildren(el('div','notice',error.message));return;}
       live=new EventSource('/api/runs/'+encodeURIComponent(id)+'/stream');
@@ -1873,7 +1925,7 @@
     const laneNames=[['needs_you','Needs you'],['working','Working'],['done','Done']];
     const verdictText=verdict=>({approve:'Approved',request_changes:'Changes requested',unknown:'Free-text review'})[verdict]||(verdict||'Pending');
     function boardCard(run){
-      const card=el('button','board-card');card.type='button';card.onclick=()=>choose(run.id);
+      const card=el('button','board-card');card.id='board-'+run.id;card.type='button';card.onclick=()=>choose(run.id);
       const top=el('div','topline');top.append(badge(run.status),el('span','run-meta',short(run.project||run.workspace)));
       const title=el('span','run-title',run.task);title.title=run.task;
       card.append(top,title);
@@ -1886,11 +1938,10 @@
     function renderBoard(){
       view='board';selected=null;if(live)live.close();live=null;renderRuns();
       const boardBtn=document.getElementById('board');boardBtn.setAttribute('aria-current','page');
-      const filter=searchEl.value.trim().toLowerCase();
-      const matches=runs.filter(run=>[run.task,run.workspace,run.project,run.id].join(' ').toLowerCase().includes(filter));
+      const matches=matchingRuns();
       const wrap=el('section','board'),head=el('div','board-head');
       const waiting=matches.filter(run=>run.lane==='needs_you').length;
-      head.append(el('h1','','Board'),el('span','sub',waiting?waiting+' run'+(waiting===1?' needs':'s need')+' you':'Nothing needs you'));
+      head.append(el('h1','','Mission control'),el('span','sub',waiting?waiting+' run'+(waiting===1?' needs':'s need')+' attention':'All caught up'));
       const lanes=el('div','board-lanes');
       for(const [key,label] of laneNames){
         const items=matches.filter(run=>(run.lane||'done')===key),lane=el('section','lane '+key);lane.setAttribute('aria-label',label);
@@ -1901,7 +1952,9 @@
         if(items.length>shown.length)lane.append(el('div','empty',(items.length-shown.length)+' older runs in the sidebar'));
         lanes.append(lane);
       }
+      const focused=mainEl.contains(document.activeElement)?document.activeElement.id:null;
       wrap.append(head,lanes);mainEl.replaceChildren(wrap);
+      if(focused)document.getElementById(focused)?.focus({preventScroll:true});
     }
     function renderGates(data){
       const summary=data.summary||{},wrap=el('div'),gates=el('div','gates');
@@ -1927,8 +1980,11 @@
       const values=[data.leader_usage?.plan?.cost_usd,data.leader_usage?.resume?.cost_usd,data.leader_usage?.repair?.cost_usd,...(data.workers||[]).map(worker=>worker.cost_usd)].filter(value=>Number.isFinite(value));
       return values.length?values.reduce((total,value)=>total+value,0):null;
     }
-    function renderWelcome(){view='welcome';selected=null;if(live)live.close();live=null;renderRuns();mainEl.replaceChildren(el('section','hero'));mainEl.firstChild.append(el('h1','','No chats yet'),el('p','muted','Start a handoff to plan work, run parallel agents, and follow their activity here.'));const start=el('button','primary','New chat');start.onclick=newChat;mainEl.append(start);}
-    async function refresh(){try{runs=await json('/api/runs');renderRuns();if(view==='board'){if(runs.length)renderBoard();else renderWelcome();}else if(!selected&&view==='run'){if(runs.length)choose(runs[0].id);else renderWelcome();}}catch(error){runsEl.replaceChildren(el('div','notice',error.message));}}
+    function renderWelcome(){view='welcome';selected=null;if(live)live.close();live=null;renderRuns();mainEl.replaceChildren(el('section','hero'));mainEl.firstChild.append(el('div','eyebrow','Mission control'),el('h1','','No runs yet'),el('p','muted','Start a handoff to plan work, run parallel agents, and follow their activity here.'));const start=el('button','primary','New handoff');start.id='welcome-start';start.onclick=newChat;mainEl.append(start);}
+    async function refresh(){try{runs=await json('/api/runs');syncWorkspaces();renderRuns();if(view==='board'||view==='welcome'){if(runs.length)renderBoard();else if(view!=='welcome')renderWelcome();}else if(!selected&&view==='run'){if(runs.length)choose(runs[0].id);else renderWelcome();}}catch(error){
+        runsEl.replaceChildren(el('div','notice',error.message));
+        if(!runs.length&&view==='board')mainEl.replaceChildren(el('div','notice','Unable to load runs. Retrying in five seconds.'));
+      }}
     document.getElementById('new').onclick=newChat;document.getElementById('board').onclick=renderBoard;searchEl.oninput=()=>{renderRuns();if(view==='board')renderBoard();};refresh();setInterval(refresh,5000);
     const themeButtons=document.querySelectorAll('.theme-btn');
     function applyTheme(pref){
