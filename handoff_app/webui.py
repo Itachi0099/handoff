@@ -482,6 +482,10 @@ class Handler(BaseHTTPRequestHandler):
                   "/assets/agent-claude.svg": "image/svg+xml",
                   "/assets/agent-antigravity.svg": "image/svg+xml",
                   "/assets/agent-gemini.svg": "image/svg+xml"}
+        assets.update({"/assets/" + name: mime + "; charset=utf-8"
+                       for mime, names in (("text/css", ("mission.css", "graph.css")),
+                                           ("text/javascript", ("graph.js", "commands.js")))
+                       for name in names})
         if path in assets:
             body = (ROOT / "web" / path.lstrip("/")).read_bytes()
             self.send_response(200)
