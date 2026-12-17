@@ -3,6 +3,8 @@
 from html.parser import HTMLParser
 from http.client import HTTPConnection
 from pathlib import Path
+import shutil
+import subprocess
 import threading
 import unittest
 
@@ -76,3 +78,54 @@ class MissionTests(unittest.TestCase):
     def test_assets_cannot_expose_repository_files(self):
         for path in ("/assets/../index.html", "/assets/%2e%2e/pyproject.toml"):
             self.get(path, 404)
+
+
+@unittest.skipUnless(shutil.which("node"), "Node required for browser logic tests")
+class RunViewTests(unittest.TestCase):
+    def check_script(self, start, end, assertions):
+        html = (Path(__file__).resolve().parents[1] / "web/index.html").read_text()
+        logic = html[html.index(start):html.index(end, html.index(start))]
+        script = "const assert=require('node:assert/strict');\n" + logic + assertions
+        result = subprocess.run(["node", "-e", script], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_failure_report_is_not_a_completed_review(self):
+        self.check_script("function activityStatus(", "function tokenText(", """
+const run={state:{status:'failed'}, workers:[], final:'Zero successful workers'};
+assert.equal(reviewStatus(run),'not_run');
+assert.equal(activityStatus(run,'resume',true),'Not run');
+run.leader_usage={resume:{started:true}};
+assert.equal(activityStatus(run,'resume',false),'Stopped');
+run.summary={review:{verdict:'request_changes'}};
+assert.equal(reviewStatus(run),'completed');
+run.state.status='resuming';
+assert.equal(activityStatus(run,'resume',true),'Live');
+""")
+
+    def test_late_diff_cannot_replace_new_selection(self):
+        self.check_script("let diffRequest=", "function renderDiffFiles(", """
+let selected='A', diffFiles, diffScope, diffLoading, diffError, diffRunId, diffSelectedFile;
+const pending=[];
+const json=()=>new Promise((resolve,reject)=>pending.push({resolve,reject}));
+const parseDiff=value=>value;
+function updateDiffPanel(){}
+(async()=>{
+  const first=loadDiff('A','01'), second=loadDiff('A','02');
+  pending[1].resolve({diff:'second'});
+  await second;
+  pending[0].resolve({diff:'first'});
+  await first;
+  assert.equal(diffFiles,'second');
+  const old=loadDiff('A',null);
+  selected='B';
+  const current=loadDiff('B',null);
+  pending[2].reject(Error('late error'));
+  await old;
+  assert.equal(diffError,null);
+  assert.equal(diffLoading,true);
+  pending[3].resolve({diff:'current'});
+  await current;
+  assert.equal(diffFiles,'current');
+  assert.equal(diffLoading,false);
+})().catch(error=>{console.error(error);process.exitCode=1;});
+""")

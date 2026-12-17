@@ -938,7 +938,7 @@
       }else if(norm==='running'||norm==='planning'||norm==='launching'||norm==='resuming'||norm==='workers_running'){
         wrap.append(el('span','status-icon','●'),document.createTextNode(' '+norm.replaceAll('_',' ')));
       }else{
-        wrap.append(document.createTextNode('Pending'));
+        wrap.append(document.createTextNode(norm==='not_run'?'Not run':norm==='stopped'?'Stopped':'Pending'));
       }
       return wrap;
     }
@@ -986,8 +986,10 @@
       if(JSON.stringify(paths)===workspaceFilter.dataset.paths)return;
       workspaceFilter.dataset.paths=JSON.stringify(paths);
       workspaceFilter.replaceChildren(new Option('All workspaces',''));
+      const counts=new Map();
+      for(const path of paths)counts.set(short(path),(counts.get(short(path))||0)+1);
       for(const path of paths){
-        const label=paths.some(other=>other!==path&&short(other)===short(path))?path:short(path);
+        const label=counts.get(short(path))>1?path:short(path);
         workspaceFilter.add(new Option(label,path));
       }
       if(paths.includes(current))workspaceFilter.value=current;
@@ -1385,6 +1387,7 @@
             body: JSON.stringify(payload)
           });
           backdrop.remove();
+          if(selected!==runData.id)return;
           const modeDesc = (mode === 'resume') ? 'session resumed' : (mode === 'with_context' ? 'restart with context' : 'fresh restart');
           actionOutcome = {
             type: 'success',
@@ -1471,11 +1474,12 @@
       return files;
     }
     async function executeAction(action, payload, loadingText, confirmText){
+      const runId=selected;
       if(confirmText&&!confirm(confirmText))return;
       const outcomeWrap=document.getElementById('action-outcome');
       if(outcomeWrap)outcomeWrap.replaceChildren(el('div','empty',loadingText));
       try{
-        const res=await json('/api/runs/'+encodeURIComponent(selected)+'/'+action,{
+        const res=await json('/api/runs/'+encodeURIComponent(runId)+'/'+action,{
           method:'POST',
           headers:{'Content-Type':'application/json'},
           body:JSON.stringify(payload||{})
@@ -1502,9 +1506,11 @@
         }else if(action==='cancel'){
           msg='Cancellation requested for this run.';
         }
+        if(selected!==runId)return;
         actionOutcome={type,text:msg};
-        await refreshRun(selected);
+        await refreshRun(runId);
       }catch(err){
+        if(selected!==runId)return;
         actionOutcome={type:'error',text:err.message};
         if(latest)render(latest);
       }
@@ -1526,19 +1532,26 @@
         if(latest)render(latest);
       }
     }
+    // A later run or worker selection owns the panel, even if requests finish out of order.
+    let diffRequest=0;
     async function loadDiff(runId, scopeId){
+      const request=++diffRequest;
+      const current=()=>request===diffRequest&&selected===runId;
       diffLoading=true;diffError=null;diffFiles=[];diffRunId=runId;diffScope=scopeId||'combined';
       updateDiffPanel();
       try{
         const url='/api/runs/'+encodeURIComponent(runId)+'/diff'+(scopeId&&scopeId!=='combined'?'?worker='+encodeURIComponent(scopeId):'');
         const res=await json(url);
+        if(!current())return;
         diffFiles=parseDiff(res.diff);
         diffSelectedFile='all';
       }catch(err){
-        diffError=err.message;
+        if(current())diffError=err.message;
       }finally{
-        diffLoading=false;
-        updateDiffPanel();
+        if(current()){
+          diffLoading=false;
+          updateDiffPanel();
+        }
       }
     }
     function renderDiffFiles(viewerWrap){
@@ -1677,7 +1690,9 @@
     function activityStatus(data,stage,isConnected){
       const state=data.state,terminal=['completed','completed_with_errors','failed','timed_out','cancelled','interrupted'];
       const worker=data.workers.find(worker=>stage==='worker:'+worker.id);
-      const status=worker?worker.status:stage==='plan'?(data.plan?'completed':state.status==='planning'||state.status==='launching'?'running':'pending'):(data.final?'completed':state.status==='resuming'?'running':'pending');
+      const status=worker?worker.status:stage==='plan'?(data.plan?'completed':state.status==='planning'||state.status==='launching'?'running':'pending'):reviewStatus(data);
+      if(status==='not_run')return 'Not run';
+      if(status==='stopped')return 'Stopped';
       if(terminal.includes(status)){
         if(status==='timed_out'||(status==='failed'&&/timed\s*out/i.test(worker?.error||worker?.result?.error||'')))return 'Timed out';
         return status.replaceAll('_',' ').replace(/^./,char=>char.toUpperCase());
@@ -1685,6 +1700,17 @@
       if(terminal.includes(state.status))return ['running','planning','launching','resuming'].includes(status)?'Stopped':'Not run';
       if(['running','planning','launching','resuming','active'].includes(status))return isConnected?'Live':'Reconnecting';
       return status==='pending'?'Pending':(status||'unknown').replaceAll('_',' ').replace(/^./,char=>char.toUpperCase());
+    }
+    // The supervisor also writes final.txt for failures that skip review.
+    function reviewStatus(data){
+      const {state}=data;
+      if(state.status==='resuming')return 'resuming';
+      if(data.summary?.review?.verdict||state.review?.verdict)return 'completed';
+      if(data.final&&['completed','completed_with_errors'].includes(state.status))return 'completed';
+      if(['failed','cancelled','interrupted','timed_out'].includes(state.status)){
+        return data.leader_usage?.resume?.started?'stopped':'not_run';
+      }
+      return 'pending';
     }
     function tokenText(count,{active=false,started=true}={}){
       if(Number.isFinite(count)&&count>=0)return count<1000?String(count):new Intl.NumberFormat(undefined,{maximumFractionDigits:1}).format(count/1000)+'k';
@@ -1775,7 +1801,7 @@
       updateRunTabs();mainEl.append(tabs,...Object.values(panels));
       const layout=el('div','activity-layout');panels.activity.append(layout);
       const sequence=el('section','panel');const seqHead=el('div','section-head');seqHead.append(el('h2','','Agent workflow'),el('span','eyebrow',data.workers.length+' worker'+(data.workers.length===1?'':'s')));sequence.append(seqHead);
-      const leaderTokens=stage=>tokenText(stage==='plan'&&state.plan_skipped?(data.leader_usage?.[stage]?.total_tokens??0):data.leader_usage?.[stage]?.total_tokens,{active:isActive&&activityStatus(data,stage,true)!=='Completed',started:data.leader_usage?.[stage]?.started||Boolean(stage==='plan'?data.plan:data.final)});
+      const leaderTokens=stage=>tokenText(stage==='plan'&&state.plan_skipped?(data.leader_usage?.[stage]?.total_tokens??0):data.leader_usage?.[stage]?.total_tokens,{active:isActive&&activityStatus(data,stage,true)!=='Completed',started:data.leader_usage?.[stage]?.started||Boolean(stage==='plan'?data.plan:reviewStatus(data)==='completed')});
       const planStatus=data.plan?'completed':state.status==='planning'?'planning':state.status==='launching'?'launching':'pending';
       const planTitle=state.plan_skipped?'Plan from document':'Research and plan';
       const planDetail=state.plan_skipped?'Plan loaded from document (skipped long planning)':data.plan?'':'Session starting';
@@ -1830,7 +1856,9 @@
         flow.append(el('div','connector'));
       }
       const reviewer=data.summary?.review?.reviewer||state.reviewer||leader;
-      flow.append(agentCard({role:'review',title:'Review and synthesis',status:data.final?'completed':state.status==='resuming'?'resuming':'pending',agent:reviewer,model:state.reviewer_model||(reviewer===leader?leadModel:null),effort:reviewer===leader?leadEffort:null,stage:'resume',detail:data.final?'':'One review after all workers finish',meta:leaderTokens('resume')+' tokens'}));
+      const reviewModel=state.reviewer_model??(!state.reviewer&&reviewer===leader?leadModel:null);
+      const reviewEffort=state.reviewer_effort??(!state.reviewer&&reviewer===leader?leadEffort:null);
+      flow.append(agentCard({role:'review',title:'Review and synthesis',status:reviewStatus(data),agent:reviewer,model:reviewModel,effort:reviewEffort,stage:'resume',detail:data.final?'':'One review after all workers finish',meta:leaderTokens('resume')+' tokens'}));
       sequence.id='agent-workflow';sequence.append(flow);layout.append(sequence,activitySplitterFor(layout));
 
       const summary=el('section','panel');const sumHead=el('div','section-head');sumHead.append(el('h2','','Run summary'));summary.append(sumHead);
@@ -1902,7 +1930,7 @@
       const picker=el('div','stage-picker'),pickerLabel=el('label','','Agent'),stageSelect=el('select','field');stageSelect.id='activity-agent';pickerLabel.htmlFor=stageSelect.id;
       for(const [value,label] of [['plan','Research and plan'],...data.workers.map(worker=>['worker:'+worker.id,'Worker '+worker.id+' · '+(worker.title||'Assignment')]),['resume','Review and synthesis']]){const option=el('option','',label);option.value=value;stageSelect.append(option);}
       stageSelect.value=scope;stageSelect.onchange=()=>{scope=stageSelect.value;render(latest);document.getElementById('activity-agent')?.focus({preventScroll:true});};picker.append(pickerLabel,stageSelect);
-      activity.append(activityHead,picker,el('p','sub',scopeName+' · '+(scope.startsWith('worker:')?modelText(selectedWorker?.agent,selectedWorker?.model,selectedWorker?.effort):scope==='resume'?modelText(reviewer,state.reviewer_model||(reviewer===leader?leadModel:null),reviewer===leader?leadEffort:null):modelText(leader,leadModel,leadEffort))));
+      activity.append(activityHead,picker,el('p','sub',scopeName+' · '+(scope.startsWith('worker:')?modelText(selectedWorker?.agent,selectedWorker?.model,selectedWorker?.effort):scope==='resume'?modelText(reviewer,reviewModel,reviewEffort):modelText(leader,leadModel,leadEffort))));
       const feed=el('div','feed');feed.style.marginTop='13px';const rows=data.activity.filter(event=>event.stage===scope&&(rawActivity||!['STARTED','ACTIVE','item.started'].includes(event.state)));
       if(rows.length){for(const event of [...rows].reverse())feed.append(rawActivity?activityRow(event):readableActivityRow(event));}
       else feed.append(el('div','empty','No activity recorded for this agent yet.'));
@@ -1911,16 +1939,28 @@
       feed.scrollTop=0;
       if(focusedId)document.getElementById(focusedId)?.focus({preventScroll:true});
     }
+    let navigation=0;
     async function choose(id){
+      const generation=++navigation;
+      const current=()=>navigation===generation&&id===selected&&view==='run';
+      ++diffRequest;
+      latest=null;
       document.getElementById('board').removeAttribute('aria-current');
       if(matchMedia('(max-width:720px)').matches){sidebarCollapsed=true;updateSidebar();}
       view='run';selected=id;scope='plan';runTab='summary';connected=false;actionOutcome=null;diffScope='combined';diffFiles=[];diffSelectedFile='all';diffRunId=id;if(live)live.close();live=null;renderRuns();mainEl.replaceChildren(el('div','empty','Loading run…'));
-      try{const data=await json('/api/runs/'+encodeURIComponent(id));if(id!==selected||view!=='run')return;render(data);loadDiff(id,null);}
-      catch(error){mainEl.replaceChildren(el('div','notice',error.message));return;}
+      try{const data=await json('/api/runs/'+encodeURIComponent(id));if(!current())return;render(data);loadDiff(id,null);}
+      catch(error){if(current())mainEl.replaceChildren(el('div','notice',error.message));return;}
       live=new EventSource('/api/runs/'+encodeURIComponent(id)+'/stream');
-      live.addEventListener('open',()=>{if(id===selected){connected=true;if(latest)render(latest);}});
-      live.addEventListener('snapshot',event=>{if(id!==selected||view!=='run')return;const data=JSON.parse(event.data);render(data);const row=runs.find(item=>item.id===id);if(row){row.status=data.state.status;row.worker_count=data.state.worker_count;renderRuns();}});
-      live.addEventListener('error',()=>{if(id===selected){connected=false;if(latest)render(latest);}});
+      live.addEventListener('open',()=>{if(current()){connected=true;if(latest)render(latest);}});
+      live.addEventListener('snapshot',event=>{if(!current())return;
+        const data=JSON.parse(event.data);
+        const changed=latest?.state.status!==data.state.status||
+          latest?.state.changes?.state!==data.state.changes?.state||
+          latest?.workers.find(w=>w.id===diffScope)?.status!==data.workers.find(w=>w.id===diffScope)?.status;
+        render(data);
+        if(changed)loadDiff(id,diffScope);
+        const row=runs.find(item=>item.id===id);if(row){row.status=data.state.status;row.worker_count=data.state.worker_count;renderRuns();}});
+      live.addEventListener('error',()=>{if(current()){connected=false;if(latest)render(latest);}});
     }
     const laneNames=[['needs_you','Needs you'],['working','Working'],['done','Done']];
     const verdictText=verdict=>({approve:'Approved',request_changes:'Changes requested',unknown:'Free-text review'})[verdict]||(verdict||'Pending');

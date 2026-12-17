@@ -44,6 +44,7 @@ function missionGraph(data, inspect) {
   viewport.onscroll=()=>{if(viewport.isConnected&&viewport.clientWidth)viewState.left=viewport.scrollLeft};
   requestAnimationFrame(()=>{viewport.scrollLeft=viewState.left});
   const review=report.review, repair=report.repair, changes=report.changes||s.changes||{};
+  const reviewStage=reviewStatus(data);
   const columns=[
     [{key:'plan',title:'Lead · Planning',agent:s.leader,model:s.leader_model,
       status:s.plan_skipped?'skipped':data.plan?'completed':s.status==='planning'?'planning':null,
@@ -54,8 +55,9 @@ function missionGraph(data, inspect) {
     [{key:'merge',title:'Integration',status:s.status==='merging'?'merging':changes.state,
       detail:changes.shortstat||report.patch}],
     [{key:'resume',title:'Review',agent:review?.reviewer||s.reviewer||s.leader,
-      status:s.status==='resuming'?'resuming':review?.verdict||(data.final?'completed':null),
-      detail:review?.summary||data.final,usage:data.leader_usage?.resume}],
+      model:s.reviewer_model??(!s.reviewer?s.leader_model:null),
+      status:reviewStage==='completed'?review?.verdict||reviewStage:reviewStage,
+      detail:review?.summary||(reviewStage==='completed'?data.final:null),usage:data.leader_usage?.resume}],
     [{key:'result',title:'Outcome',status:s.status,detail:s.error||data.lane_reason||data.final}]
   ];
   if(repair?.rounds_used)columns[3].push({key:'repair',title:'Repair',status:repair.rounds_used+(repair.rounds_used===1?' round':' rounds'),detail:repair.last_reason,usage:data.leader_usage?.repair});
@@ -82,7 +84,7 @@ function missionGraph(data, inspect) {
       });
     }
     const label=(item.status||'Not reported').replaceAll('_',' ');
-    const tone=/fail|error|cancel|timed out/.test(label)?'red':/request|conflict|resolution|pending/.test(label)?'amber':/^(completed|approve|applied|merged)$/.test(label)?'green':item.status?'blue':'muted';
+    const tone=/fail|error|cancel|timed out|stopped|interrupted/.test(label)?'red':/request|conflict|resolution|pending/.test(label)?'amber':/^(completed|approve|applied|merged)$/.test(label)?'green':item.status&&!['not_run','skipped'].includes(item.status)?'blue':'muted';
     const b=button('',()=>select(item),'node-'+item.key);
     b.className='mc-node';b.style.top=y+'px';b.style.left=x+'%';
     b.style.setProperty('--tone','var(--'+tone+')');

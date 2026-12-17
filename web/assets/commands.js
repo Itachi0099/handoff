@@ -19,8 +19,13 @@
       [sidebarToggle.title, () => sidebarToggle.click()],
       ...['dark','light','system'].map(mode => ['Theme · '+mode, () => applyTheme(mode)]),
       ...Array.from(document.querySelectorAll('.run-tab'), tab =>
-        ['Run · '+tab.textContent, () => {tab.click(); tab.focus();}]),
-      ...runs.map(run => [short(run.workspace)+' / '+run.task+' · '+run.id, () => choose(run.id)])
+        ['Run · '+tab.textContent, () => {
+          // A snapshot can replace tabs while the palette is open.
+          const current=document.getElementById(tab.id);
+          current?.click();
+          current?.focus();
+        }]),
+      ...runs.filter(run => !workspaceFilter.value || run.workspace===workspaceFilter.value).map(run => [short(run.workspace)+' / '+run.task+' · '+run.id, () => choose(run.id)])
     ];
     list.replaceChildren();
     for (const [title, action] of actions) {
