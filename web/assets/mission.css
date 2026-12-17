@@ -55,7 +55,7 @@ aside :is(#workspace-filter,#commands,#new,#board,.search) {
   border-radius:7px; padding:7px 10px;
 }
 aside #workspace-filter,aside #commands,.search,.field {
-  background:var(--bg); color:var(--ink); border:1px solid var(--border-field);
+  background-color:var(--bg); color:var(--ink); border:1px solid var(--border-field);
 }
 aside #commands:hover { background:var(--card-hover); }
 aside #board[aria-current] { color:var(--blue); border-color:transparent; }
@@ -103,4 +103,31 @@ aside .search { margin:10px 0 16px; font-size:12px; }
 }
 @media(prefers-reduced-motion:reduce) {
   *,*::before,*::after { animation:none!important; transition:none!important; scroll-behavior:auto!important; }
+}
+
+/* WebKit's native menu can ignore the inset needed by the provider logo. */
+select.field {
+  -webkit-appearance:none;
+  appearance:none;
+  min-width:0;
+  padding-right:32px;
+  background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),
+                   linear-gradient(135deg,var(--muted) 50%,transparent 50%);
+  background-position:right 16px center,right 11px center;
+  background-size:5px 5px;
+  background-repeat:no-repeat;
+}
+.agent-select select.field { height:44px; padding-left:45px; }
+#new-form { container-type:inline-size; min-width:0; }
+.control-row { grid-template-columns:minmax(185px,1fr) minmax(0,1.6fr) minmax(160px,1fr); }
+.control-row > * { min-width:0; }
+@container (max-width:710px) {
+  .control-row { grid-template-columns:minmax(0,1fr); }
+}
+@media (max-width:720px) {
+  .control-row { grid-template-columns:minmax(0,1fr); }
+}
+@media (forced-colors:active) {
+  select.field { appearance:auto; background-image:none; }
+  .agent-select-icon { display:none; }
 }
